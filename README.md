@@ -50,8 +50,8 @@ scripts/            Hardening verification and deterministic .deb build scripts
 
 ```bash
 GH="https://github.com"
-wget "\$GH/releases/download/v1.0.0/felmonex_1.0.0_amd64.deb"
-wget "\$GH/releases/download/v1.0.0/SHA256SUMS"
+wget "$GH/releases/download/v1.0.0/felmonex_1.0.0_amd64.deb"
+wget "$GH/releases/download/v1.0.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
 sudo dpkg -i felmonex_1.0.0_amd64.deb
 ```
