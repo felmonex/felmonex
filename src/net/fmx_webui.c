@@ -24,8 +24,8 @@ static void send_bytes_resp(int fd, const char *ctype,
                         "Connection: close\r\n\r\n",
                         ctype, blen);
     if (hlen > 0) {
-        (void)write(fd, hdr, (size_t)hlen);
-        if (body && blen > 0) (void)write(fd, body, blen);
+        ssize_t w1 = write(fd, hdr, (size_t)hlen); (void)w1;
+        if (body && blen > 0) { ssize_t w2 = write(fd, body, blen); (void)w2; }
     }
     free(hdr);
 }
