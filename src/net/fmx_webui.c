@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int g_model_disabled = 1;
@@ -24,8 +25,12 @@ static void send_bytes_resp(int fd, const char *ctype,
                         "Connection: close\r\n\r\n",
                         ctype, blen);
     if (hlen > 0) {
-        ssize_t w1 = write(fd, hdr, (size_t)hlen); (void)w1;
-        if (body && blen > 0) { ssize_t w2 = write(fd, body, blen); (void)w2; }
+        ssize_t w1 = write(fd, hdr, (size_t)hlen);
+        (void)w1;
+        if (body && blen > 0) {
+            ssize_t w2 = write(fd, body, blen);
+            (void)w2;
+        }
     }
     free(hdr);
 }
@@ -40,36 +45,60 @@ static const char *find_body(const char *req) {
     return p ? (p + 4) : "";
 }
 
+static void open_browser_async(const char *ip, int port) {
+    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return;
+    pid_t pid = fork();
+    if (pid == 0) {
+        char *url = calloc(128, 1);
+        if (url) {
+            snprintf(url, 128, "http://%s:%d", ip, port);
+            execlp("xdg-open", "xdg-open", url, (char *)NULL);
+            free(url);
+        }
+        _exit(0);
+    } else if (pid > 0) {
+        int st = 0;
+        (void)waitpid(pid, &st, WNOHANG);
+    }
+}
+
 int fmx_webui_serve(const char *bind_ip, int port,
                     fmx_agent_cfg_t *agent_cfg,
                     fmx_tool_registry_t *tools) {
-    int srv = socket(AF_INET, SOCK_STREAM, 0);
-    if (srv < 0) return -1;
+    const char *ip = (bind_ip && *bind_ip != '\0') ? bind_ip : "127.0.0.1";
+    int base_port = (port > 0) ? port : 8080;
+    int active_port = base_port;
+    int srv = -1;
 
-    int opt = 1;
-    (void)setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    for (int offset = 0; offset < 20; offset++) {
+        int try_port = (offset == 0) ? base_port : (8090 + offset - 1);
+        int s = socket(AF_INET, SOCK_STREAM, 0);
+        if (s < 0) continue;
 
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons((uint16_t)(port > 0 ? port : 8090));
-    if (bind_ip && *bind_ip != '\0') {
-        if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
+        int opt = 1;
+        (void)setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+        struct sockaddr_in addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons((uint16_t)try_port);
+        if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1) {
             addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         }
-    } else {
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+        if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) == 0 && listen(s, 16) == 0) {
+            srv = s;
+            active_port = try_port;
+            break;
+        }
+        close(s);
     }
 
-    if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(srv, 16) != 0) {
-        close(srv);
-        return -1;
-    }
+    if (srv < 0) return -1;
 
-    printf("[+] Felmonex WebUI activa en http://%s:%d (Ctrl+C para salir)\n",
-           (bind_ip && *bind_ip != '\0') ? bind_ip : "127.0.0.1",
-           port > 0 ? port : 8090);
+    printf("[+] Felmonex WebUI activa en http://%s:%d (Ctrl+C para salir)\n", ip, active_port);
     fflush(stdout);
+    open_browser_async(ip, active_port);
 
     char *brand = calloc(128, 1);
     char *req = calloc(16384, 1);
