@@ -1,75 +1,97 @@
-# Felmonex Open Core Edition
+# Felmonex
 
-**Autonomous Cognitive Security & Network Audit Engine written in pure C11.**
+Self-contained network auditing and security assessment tool written in ISO C11 for Linux (`x86_64`).
 
-Felmonex is a zero-runtime, hardened autonomous security auditing engine designed for Linux (`x86_64`) and airgapped environments. Unlike high-level Python wrappers, Felmonex compiles to a single **~73 KB hardened native binary** with asynchronous `epoll` I/O, raw sockets, POSIX shared-memory governance, local neural inference (GRU + Hebbian learning), and cryptographic SHA-256 audit chains.
-
----
-
-## Key Capabilities
-
-- **Pure C11 & Hardened Build:** Compiled with `-std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wcast-qual -Wvla`, pointer-arithmetic buffer handling, `Full RELRO`, `PIE`, `NX`, `Stack Canary`, and `_FORTIFY_SOURCE=3`.
-- **Hybrid Cognitive Engine (Edge AI + ReAct):** Combines local **GRU + Swish + RL** and **Hebbian (16→24→6)** neural networks in shared memory with a ReAct autonomous agent and a **4-worker parallel Swarm** synchronized via `PTHREAD_MUTEX_ROBUST`.
-- **27 Native Security & Audit Tools:** Asynchronous TCP/ICMP/DNS scanning, HTTP/WAF/API auditing, TLS/SSH/SMB/Mail security checks, Shannon entropy hash analysis, Value-of-Information (VOI) planning, and native **Markdown**, **SARIF 2.1.0**, and binary **PDF 1.4** report generation.
-- **Airgapped Intelligence:** Ships with offline databases (`cve_db.json`, `oui.csv`, `ja4_server.nsdb`, `os.nsdb`) for zero-internet vulnerability and hardware fingerprinting.
-- **Cryptographic Governance:** Strict target scope enforcement (`fmx_scope`), interactive risk approvals (`/approve`), anti-SSRF HTTP client, and tamper-evident **SHA-256 audit chain**.
-- **Embedded Local WebUI:** Built-in web dashboard bound strictly to `127.0.0.1:8080` (`--webui`).
+Felmonex compiles to a single stripped ELF binary (~73 KB `.deb` package) linking only against `libc`, `OpenSSL`, and `libcurl`. It is designed for environments where installing Python, Node, or heavy runtime dependencies is impractical or disallowed.
 
 ---
 
-## Open Core vs. Enterprise Edition
+## Overview
 
-| Feature | Open Core Edition (AGPLv3) | Enterprise Edition (Commercial) |
-| :--- | :---: | :---: |
-| Core C11 Engine (`epoll`, raw sockets, watchdog) | Included | Included |
-| 27 Native Audit Tools + Offline CVE/OUI/JA4 DBs | Included | Included + Daily CVE Feeds |
-| Local ReAct Agent + GRU/Hebbian Neural Engine | Included | Included + Custom Trained Weights |
-| 4-Worker Parallel Swarm over POSIX SHM | Included | Unlimited Multi-Node Swarm |
-| SHA-256 Tamper-Evident Audit Chain | Included | Central SIEM Streaming + HSM Signing |
-| Native Reports (Markdown, SARIF 2.1.0, PDF 1.4) | Included | White-Label & ISO-27001 / PCI-DSS Mapping |
-| Active Exploitation Engine (`exploit_next`) | — | Included |
+- **Network & Protocol Auditing:** Non-blocking `epoll` TCP port scanner, raw ICMP/DNS packet crafting (TTL OS inference), ARP neighbor discovery with local MAC OUI vendor lookup, and checks for HTTP headers, WAF, REST APIs, TLS, SSH, SMB, DNS, and Mail (SPF/DMARC).
+- **Local Host Checks:** Inspects `/etc/ssh/sshd_config` posture, `/etc/shadow` permissions, and evaluates password/token hashes via Shannon entropy and format signatures.
+- **Airgapped Operation:** Ships with local lookup tables (`data/cve_db.json`, `oui.csv`, `ja4_server.nsdb`, `os.nsdb`) so CVE matching and device fingerprinting work without internet access.
+- **Concurrency & Governance:** Coordinates a 4-worker parallel pool (`recon`, `web`, `crypto`, `vuln`) over POSIX shared memory (`shm_open` + `PTHREAD_MUTEX_ROBUST` with `EOWNERDEAD` recovery). Enforces target allowlists (`fmx_scope`), blocks high-risk tools unless explicitly unlocked for 5 minutes (`/approve`), filters outbound HTTP against SSRF, and records every action in an append-only `EVP_sha256` hash chain.
+- **Local Scoring & Agent Loop:** Uses lightweight C11 GRU/Swish and Hebbian (`16 -> 24 -> 6`) scoring models alongside a ReAct loop to prioritize tools offline (with optional OpenAI-compatible endpoint support via `FMX_LLM_URL`).
+- **Reporting & Interfaces:** Exports findings to Markdown, OASIS SARIF 2.1.0, and standalone binary PDF 1.4. Includes an interactive console REPL, direct CLI execution (`--tool`), and a localhost web UI bound to `127.0.0.1:8080` (`--webui`).
 
 ---
 
-## Quick Start (Linux)
+## Codebase Layout
 
-### Dependencies
-- C11 compiler (`gcc` or `clang`), `cmake >= 3.20`
-- `libssl-dev`, `libcurl4-openssl-dev`
+```text
+include/felmonex/   Public headers (core, security, governance, net, ai, tools)
+src/core/           epoll scanner, raw ICMP/DNS sockets, host sanitization, watchdog
+src/security/       prctl/rlimit hardening, SHA-256 audit chain, node HWID
+src/governance/     POSIX SHM bus, target scope allowlist, risk policy gate
+src/net/            libcurl HTTP client (anti-SSRF) and embedded localhost WebUI
+src/ai/             GRU/Hebbian scoring, skill tracking, ReAct loop, 4-worker swarm
+src/tools/          27 built-in audit modules and Markdown/SARIF/PDF writers
+data/               Offline CVE JSON, MAC OUI CSV, JA4 & OS fingerprint tables
+tests/              5 CTest suites (run under ASan + UBSan)
+fuzz/               libFuzzer harnesses for JSON and scope parsers
+scripts/            Hardening verification and deterministic .deb build scripts
+```
 
-### Build & Run Hardening Audit
+---
+
+## Build & Hardening Details
+
+- Compiled with `-std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wcast-qual -Wvla`.
+- Dynamic buffers use explicit pointer arithmetic (`*(buf + i)`) with zero variable-length arrays (VLAs).
+- Release builds are stripped and hardened with `Full RELRO` (`BIND_NOW`), `PIE`, `NX`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-fcf-protection=full`, and `_FORTIFY_SOURCE=3`.
+- Installing the `.deb` runs `setcap cap_net_raw,cap_net_admin+ep` on `/opt/felmonex/bin/felmonex` so raw network probes run without full root privileges.
+
+---
+
+## Installation (Linux `x86_64`)
+
+### Debian / Ubuntu / Kali / Linux Mint (`.deb`)
+
 ```bash
+GH="https://github.com"
+wget "\$GH/releases/download/v1.0.0/felmonex_1.0.0_amd64.deb"
+wget "\$GH/releases/download/v1.0.0/SHA256SUMS"
+sha256sum -c SHA256SUMS
+sudo dpkg -i felmonex_1.0.0_amd64.deb
+```
+
+### From Source
+
+Requires `gcc` or `clang`, `cmake >= 3.20`, `libssl-dev`, and `libcurl4-openssl-dev`.
+
+```bash
+git clone https://github.com.git
+cd Felmonex
 ./scripts/hardening_verify.sh
 ```
 
-### Build Deterministic Debian Package (`.deb`)
+---
+
+## Usage
+
 ```bash
-./scripts/build_deb.sh
-sudo dpkg -i dist/felmonex_1.0.0_amd64.deb
-```
+# Interactive console
+felmonex
 
-### Usage Examples
-```bash
-# Interactive Cognitive REPL
-./build/felmonex
+# Run a single tool directly
+felmonex --tool net_discover
+felmonex --tool cve_lookup openssh
+felmonex --tool nextscan_fast 127.0.0.1
 
-# Run a specific native tool directly
-./build/felmonex --tool cve_lookup openssh
-./build/felmonex --tool net_discover
-
-# Launch embedded WebUI on http://127.0.0.1:8080
-./build/felmonex --webui
+# Start local web dashboard (127.0.0.1:8080)
+felmonex --webui
 ```
 
 ---
 
 ## Documentation
 
-- [Architecture & Codebase Overview](docs/ARCHITECTURE.md) — How the core, shared memory governance, local AI, and tools work together.
-- [Native Tools Reference](docs/TOOLS.md) — List of all 27 built-in tools and their risk levels.
+- [Architecture & Internals](docs/ARCHITECTURE.md)
+- [Native Tools Reference (27 Tools)](docs/TOOLS.md)
 
 ---
 
 ## License
 
-**Felmonex Open Core Edition** is licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full details.
+Licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
