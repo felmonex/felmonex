@@ -62,7 +62,7 @@ Requires `gcc` or `clang`, `cmake >= 3.20`, `libssl-dev`, and `libcurl4-openssl-
 
 ```bash
 git clone https://github.com.git
-cd Felmonex
+cd felmonex
 ./scripts/hardening_verify.sh
 ```
 
