@@ -85,6 +85,20 @@ felmonex --webui
 
 ---
 
+## Performance Benchmarks (Linux x86_64)
+
+End-to-end process execution times measured across 5 consecutive runs on Linux (`x86_64`), including process hardening (`prctl`), POSIX shared memory initialization, tool execution, and clean teardown:
+
+| Operation | Min Latency | Avg Latency (5 runs) | Notes |
+| :--- | :---: | :---: | :--- |
+| `cve_lookup openssh` | **3.49 ms** | 3.76 ms | Offline JSON lookup (`cve_db.json`) |
+| `export_pdf` | **3.51 ms** | 3.95 ms | Native binary PDF 1.4 generation |
+| `voi_plan` | **3.77 ms** | 3.97 ms | Local Hebbian (`16->24->6`) scoring |
+| `net_discover` | **3.78 ms** | 4.04 ms | `/proc/net/arp` + IEEE OUI vendor lookup |
+| `nextscan_fast 127.0.0.1` | **4.26 ms** | 4.40 ms | Non-blocking `epoll` TCP top-24 port scan |
+
+---
+
 ## Documentation
 
 - [Architecture & Internals](docs/ARCHITECTURE.md)
