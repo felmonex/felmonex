@@ -1,0 +1,6 @@
+SimpleHTTP|MEDIUM|5.5|Servidor HTTP de desarrollo Python expuesto; no apto para produccion.
+OpenSSH_7.|HIGH|7.5|Version antigua de OpenSSH; revisar parches de autenticacion y algoritmos debiles.
+Apache/2.4.49|CRITICAL|9.8|CVE-2021-41773 Path Traversal y ejecucion remota si mod_cgi esta activo.
+nginx/1.18|LOW|3.1|Version de soporte extendido; verificar cabeceras de seguridad HTTP.
+"csp":false|MEDIUM|5.0|Falta cabecera Content-Security-Policy (CSP) en el servidor web; riesgo de XSS o inyeccion de contenido.
+"tls_1_0":true|HIGH|7.4|Servidor acepta TLS 1.0 obsoleto; deshabilitar y exigir TLS 1.2/1.3.

@@ -1,0 +1,64 @@
+[
+  {
+    "cve_id": "CVE-2024-6387",
+    "cpe": "cpe:2.3:a:openbsd:openssh",
+    "product": "openssh",
+    "max_version": "9.7",
+    "cvss": 8.1,
+    "severity": "HIGH",
+    "title": "RegreSSHion: Condicion de carrera remota en manejador de senales sshd",
+    "remediation": "Actualizar OpenSSH a la version 9.8p1 o superior.",
+    "min_version": "8.5.0"
+  },
+  {
+    "cve_id": "CVE-2021-41773",
+    "cpe": "cpe:2.3:a:apache:http_server",
+    "product": "apache",
+    "max_version": "2.4.49",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Path Traversal y ejecucion remota de codigo en Apache HTTP Server 2.4.49",
+    "remediation": "Actualizar Apache HTTP Server a 2.4.51 o superior.",
+    "min_version": "2.4.49"
+  },
+  {
+    "cve_id": "CVE-2021-23017",
+    "cpe": "cpe:2.3:a:f5:nginx",
+    "product": "nginx",
+    "max_version": "1.20.0",
+    "cvss": 7.7,
+    "severity": "HIGH",
+    "title": "Desbordamiento de 1-byte en el resolver DNS de Nginx",
+    "remediation": "Actualizar Nginx a 1.20.1 / 1.21.0 o superior."
+  },
+  {
+    "cve_id": "CVE-2022-0543",
+    "cpe": "cpe:2.3:a:redis:redis",
+    "product": "redis",
+    "max_version": "6.2.6",
+    "cvss": 10.0,
+    "severity": "CRITICAL",
+    "title": "Escape de sandbox Lua en Redis permitiendo ejecucion arbitraria",
+    "remediation": "Actualizar Redis y bloquear acceso externo al puerto 6379."
+  },
+  {
+    "cve_id": "CVE-2011-2523",
+    "cpe": "cpe:2.3:a:vsftpd:vsftpd",
+    "product": "vsftpd",
+    "max_version": "2.3.4",
+    "cvss": 10.0,
+    "severity": "CRITICAL",
+    "title": "Puerta trasera comprometida en paquete fuente vsftpd 2.3.4",
+    "remediation": "Reemplazar inmediatamente vsftpd 2.3.4 por una version oficial verificada."
+  },
+  {
+    "cve_id": "CVE-2023-38408",
+    "cpe": "cpe:2.3:a:openbsd:openssh",
+    "product": "openssh",
+    "max_version": "9.3",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Ejecucion remota via reenvio de agente PKCS#11 en ssh-agent",
+    "remediation": "Actualizar OpenSSH a 9.3p2 o superior."
+  }
+]

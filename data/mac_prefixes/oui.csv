@@ -1,0 +1,26 @@
+prefix,vendor
+00:00:0C,Cisco
+00:00:0C,Cisco Systems
+00:1A:A0,Dell
+00:1B:63,Apple
+00:1C:B3,Apple
+00:1D:4F,Apple
+00:1E:C2,Apple
+00:21:5A,Hewlett-Packard
+00:23:12,Apple
+00:24:36,Apple
+00:25:00,Apple
+00:50:56,VMware
+00:0C:29,VMware
+00:05:69,VMware
+00:1C:14,VMware
+08:00:27,Oracle VirtualBox
+0A:00:27,Oracle VirtualBox
+52:54:00,QEMU/KVM
+00:15:5D,Microsoft Hyper-V
+00:1C:42,Parallels
+00:03:FF,Microsoft
+00:0D:3A,Microsoft
+00:12:5A,Microsoft
+00:16:17,Intel
+00:1B:21,Intel

@@ -1,0 +1,4 @@
+CVE-2016-10009|CWE-426|OpenSSH_7.|HIGH|7.5|Carga no confiable de modulos PKCS#11 en ssh-agent antiguo.
+CWE-1021|CWE-1021|"csp":false|MEDIUM|5.0|Ausencia de cabeceras CSP/X-Frame-Options; exposicion a Clickjacking/XSS.
+CWE-200|CWE-200|SimpleHTTP|MEDIUM|5.5|Exposicion de servidor de desarrollo Python con listado de directorios activo.
+CVE-2011-3389|CWE-326|"tls_1_0":true|HIGH|7.4|Soporte de TLS 1.0 vulnerable a ataques de degradacion y BEAST.

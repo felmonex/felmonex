@@ -1,0 +1,33 @@
+name: Felmonex Open Core CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-harden:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libssl-dev libcurl4-openssl-dev binutils
+
+      - name: Run Debug Sanitizers (ASan + UBSan) & Hardening Verification
+        run: ./scripts/hardening_verify.sh
+
+      - name: Build Deterministic .deb Package
+        run: ./scripts/build_deb.sh
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: felmonex-open-core-amd64
+          path: |
+            dist/felmonex_1.0.0_amd64.deb
+            dist/SHA256SUMS

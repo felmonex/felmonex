@@ -1,0 +1,10 @@
+64	5840	Linux 2.4+	90
+64	5720	Linux 2.6/3.x	85
+64	65535	Linux modern	85
+128	65535	Windows	90
+128	8192	Windows Server	85
+128	16384	Windows 7+	80
+255	65535	BSD/Solaris	85
+255	16384	macOS	85
+255	4128	macOS Monterey	80
+64	14600	Linux 5.x	80

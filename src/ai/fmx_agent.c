@@ -1,0 +1,279 @@
+#include "felmonex/ai.h"
+#include "felmonex/core.h"
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#define MAX_HIST_BYTES 32768U
+#define MAX_TOOL_BYTES 16384U
+
+__attribute__((format(printf, 4, 5)))
+static void append_bounded(char *buf, size_t cap, size_t *used, const char *fmt, ...) {
+    if (!buf || !used || !fmt || *used + 1 >= cap) return;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + *used, cap - *used, fmt, ap);
+    va_end(ap);
+    if (n > 0) {
+        size_t adv = (size_t)n;
+        *used = (*used + adv < cap) ? (*used + adv) : (cap - 1);
+    }
+}
+
+static void extract_target_from_goal(const char *goal, char *out_tgt, size_t max_len) {
+    if (!out_tgt || max_len == 0) return;
+    *out_tgt = '\0';
+    if (!goal || !*goal) return;
+
+    char *copy = strdup(goal);
+    if (!copy) return;
+    char *save = NULL;
+    char *tok = strtok_r(copy, " \t\r\n,;\"'()<>", &save);
+    while (tok) {
+        const char *p = tok;
+        if (strncmp(p, "https://", 8) == 0) p += 8;
+        else if (strncmp(p, "http://", 7) == 0) p += 7;
+        size_t clen = strcspn(p, "/:");
+        if (clen > 0 && clen < max_len) {
+            char *cand = calloc(clen + 1, 1);
+            if (cand) {
+                memcpy(cand, p, clen);
+                if ((strchr(cand, '.') != NULL || strcasecmp(cand, "localhost") == 0) &&
+                    fmx_is_safe_host(cand)) {
+                    snprintf(out_tgt, max_len, "%s", cand);
+                    free(cand);
+                    break;
+                }
+                free(cand);
+            }
+        }
+        tok = strtok_r(NULL, " \t\r\n,;\"'()<>", &save);
+    }
+    free(copy);
+}
+
+static bool is_pure_chat(const char *goal) {
+    if (!goal || !*goal) return true;
+    char *host_chk = calloc(256, 1);
+    if (host_chk) {
+        extract_target_from_goal(goal, host_chk, 256);
+        bool has_host = (*host_chk != '\0');
+        free(host_chk);
+        if (has_host) return false;
+    }
+    const char *kw[] = {
+        "audit", "escan", "scan", "red", "lan", "puerto", "port", "vuls",
+        "cve", "pdf", "reporte", "informe", "hash", "waf", "tls", "ssl",
+        "ssh", "smb", "dns", "osint", "shodan", "scope", "sniff", "trafico",
+        "auth", "credencial", "fuzzer", "fuzz", "correo", "spf", "dmarc",
+        "sarif", "voi", "equipo", "sync", "host", "sistema", "kernel"
+    };
+    for (size_t i = 0; i < sizeof(kw) / sizeof(*kw); i++) {
+        if (strcasestr(goal, *(kw + i)) != NULL) return false;
+    }
+    return true;
+}
+
+static float compute_observation_reward(const char *obs, int exec_rc) {
+    if (exec_rc != 0 || !obs || !*obs) return -0.45f;
+    if (strcasestr(obs, "[BLOCKED") || strcasestr(obs, "Error:")) return -0.35f;
+    float r = 0.25f;
+    if (strcasestr(obs, "CRITICAL") || strcasestr(obs, "CRITICO") || strcasestr(obs, "CVE-")) r += 0.55f;
+    else if (strcasestr(obs, "HIGH") || strcasestr(obs, "ALTO") || strcasestr(obs, "OPEN") || strcasestr(obs, "ABIERTO")) r += 0.35f;
+    if (strlen(obs) > 120U) r += 0.15f;
+    return (r > 1.0f) ? 1.0f : r;
+}
+int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
+                  char *final_report, size_t report_len) {
+    if (!cfg || !goal || !final_report || report_len == 0) return -1;
+    *final_report = '\0';
+
+    const fmx_skill_t *skill = cfg->active_skill;
+    if (!skill && cfg->registry) {
+        skill = fmx_skills_match_best(cfg->registry, goal);
+    }
+
+    if (is_pure_chat(goal)) {
+        if (cfg->llm_endpoint && *(cfg->llm_endpoint)) {
+            fmx_llm_response_t chat_r;
+            if (fmx_llm_query(cfg->llm_endpoint,
+                              "Eres Felmonex, asistente experto en ciberseguridad. Responde claro en espanol sin JSON.",
+                              goal, &chat_r) == 0 && chat_r.content && *(chat_r.content)) {
+                snprintf(final_report, report_len, "%s", chat_r.content);
+                fmx_llm_response_free(&chat_r);
+                return 0;
+            }
+            fmx_llm_response_free(&chat_r);
+        }
+        snprintf(final_report, report_len,
+                 "Felmonex listo. Indica un objetivo autorizado (IP, dominio o CIDR) y la operacion de auditoria.");
+        return 0;
+    }
+
+    fmx_neural_brain_t *brain = fmx_neural_create();
+    char *history  = calloc(1, MAX_HIST_BYTES);
+    char *tool_out = calloc(1, MAX_TOOL_BYTES);
+    char *target   = calloc(256, 1);
+    char *last_sig = calloc(600, 1);
+    if (!brain || !history || !tool_out || !target || !last_sig) {
+        fmx_neural_destroy(brain);
+        free(history); free(tool_out); free(target); free(last_sig);
+        return -1;
+    }
+
+    extract_target_from_goal(goal, target, 256);
+    if (*target && cfg->shm) (void)fmx_shm_set_target(cfg->shm, target);
+
+    size_t hist_used = 0;
+    append_bounded(history, MAX_HIST_BYTES, &hist_used, "Mision: %s\nObjetivo detectado: %s\n",
+                   goal, *target ? target : "local");
+
+    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : 4;
+    float total_reward = 0.0f;
+    int executed_steps = 0;
+    bool llm_online = (cfg->llm_endpoint && *(cfg->llm_endpoint));
+
+    for (int step = 0; step < max_steps; step++) {
+        fmx_neural_decision_t ndec;
+        memset(&ndec, 0, sizeof(ndec));
+        (void)fmx_neural_infer_next(brain, goal, tool_out, skill, cfg->shm, &ndec);
+
+        char *chosen_tool = NULL;
+        char *chosen_args = NULL;
+
+        if (llm_online) {
+            char *sys_ctx = calloc(4096, 1);
+            if (sys_ctx) {
+                snprintf(sys_ctx, 4096,
+                         "%s\n[Sugerencia Neuronal GRU]: tool=%s (%s). "
+                         "Responde con JSON {\"tool\":\"nombre\",\"args\":\"param\"} o texto final.",
+                         skill && skill->system_prompt ? skill->system_prompt : "Agente autonomo Felmonex.",
+                         ndec.tool_name ? ndec.tool_name : "nextscan_fast",
+                         ndec.rationale ? ndec.rationale : "");
+                fmx_llm_response_t lresp;
+                if (fmx_llm_query(cfg->llm_endpoint, sys_ctx, history, &lresp) == 0) {
+                    if (!lresp.is_tool_call && lresp.content && *(lresp.content)) {
+                        snprintf(final_report, report_len, "%s", lresp.content);
+                        fmx_llm_response_free(&lresp);
+                        fmx_neural_decision_free(&ndec);
+                        free(sys_ctx);
+                        goto finish;
+                    }
+                    if (lresp.is_tool_call && lresp.tool_name) {
+                        chosen_tool = strdup(lresp.tool_name);
+                        chosen_args = strdup(lresp.tool_args ? lresp.tool_args : target);
+                    }
+                } else {
+                    llm_online = false;
+                }
+                fmx_llm_response_free(&lresp);
+                free(sys_ctx);
+            }
+        }
+
+        if (!chosen_tool) {
+            if (!ndec.tool_name || ndec.confidence < 0.16f) {
+                fmx_neural_decision_free(&ndec);
+                break;
+            }
+            chosen_tool = strdup(ndec.tool_name);
+            chosen_args = strdup(*target ? target : "127.0.0.1");
+        }
+
+        char *sig = calloc(600, 1);
+        if (sig) {
+            snprintf(sig, 600, "%s:%s", chosen_tool, chosen_args ? chosen_args : "");
+            if (strcmp(sig, last_sig) == 0) {
+                free(sig); free(chosen_tool); free(chosen_args);
+                fmx_neural_decision_free(&ndec);
+                break;
+            }
+            snprintf(last_sig, 600, "%s", sig);
+            free(sig);
+        }
+
+        if (skill && !fmx_skill_allows_tool(skill, chosen_tool)) {
+            append_bounded(history, MAX_HIST_BYTES, &hist_used, "[Skill]: Herramienta '%s' no autorizada.\n", chosen_tool);
+            fmx_neural_reinforce(brain, ndec.tool_index, -0.6f);
+            free(chosen_tool); free(chosen_args);
+            fmx_neural_decision_free(&ndec);
+            continue;
+        }
+
+        if (cfg->policy) {
+            fmx_action_t act = {
+                .tool_name = chosen_tool,
+                .target = chosen_args,
+                .agent_id = (skill && skill->name) ? skill->name : "fmx_agent",
+                .declared_risk = skill ? skill->default_risk : FMX_RISK_MEDIUM,
+                .estimated_requests = 1U
+            };
+            fmx_policy_result_t pres = fmx_policy_evaluate(cfg->policy, &act);
+            if (pres.decision != FMX_POLICY_ALLOW) {
+                append_bounded(history, MAX_HIST_BYTES, &hist_used, "[Gobernanza]: Bloqueado (%s).\n", pres.reason);
+                fmx_policy_result_free(&pres);
+                fmx_neural_reinforce(brain, ndec.tool_index, -0.5f);
+                free(chosen_tool); free(chosen_args);
+                fmx_neural_decision_free(&ndec);
+                continue;
+            }
+            fmx_policy_result_free(&pres);
+        }
+
+        memset(tool_out, 0, MAX_TOOL_BYTES);
+        int exec_rc = -1;
+        if (cfg->exec_cb) {
+            exec_rc = cfg->exec_cb(cfg->shm, chosen_tool, chosen_args ? chosen_args : "",
+                                   tool_out, MAX_TOOL_BYTES, cfg->exec_ud);
+        } else {
+            snprintf(tool_out, MAX_TOOL_BYTES, "[SIM] %s ejecutado sobre %s", chosen_tool, chosen_args ? chosen_args : "");
+            exec_rc = 0;
+        }
+
+        float step_reward = compute_observation_reward(tool_out, exec_rc);
+        total_reward += step_reward;
+        executed_steps++;
+
+        int t_idx = fmx_neural_index_by_tool(chosen_tool);
+        if (t_idx >= 0) fmx_neural_reinforce(brain, t_idx, step_reward);
+
+        append_bounded(history, MAX_HIST_BYTES, &hist_used, "\n[Paso %s]:\n%s\n", chosen_tool, tool_out);
+        free(chosen_tool);
+        free(chosen_args);
+        fmx_neural_decision_free(&ndec);
+
+        if (!llm_online && step_reward >= 0.75f && executed_steps >= 2) break;
+    }
+
+    if (*final_report == '\0') {
+        fmx_cognitive_state_t cog;
+        memset(&cog, 0, sizeof(cog));
+        bool has_cog = (cfg->shm && fmx_shm_get_cognitive_state(cfg->shm, &cog) == 0);
+        snprintf(final_report, report_len,
+                 "=== SINTESIS AUTONOMA FELMONEX ===\n"
+                 "Skill Especialista: %s | Pasos Ejecutados: %d | Recompensa Neuronal: %.2f\n"
+                 "Vector Dominante: %s | Nivel de Amenaza: %.1f%%\n"
+                 "Recomendacion Tactica: %s\n\n%s",
+                 (skill && skill->name) ? skill->name : "autonomous_core",
+                 executed_steps, (double)total_reward,
+                 (has_cog && cog.vector_label) ? cog.vector_label : "EVALUATED",
+                 has_cog ? (double)cog.threat_score : 0.0,
+                 (has_cog && cog.recommended_action) ? cog.recommended_action : "Revisar hallazgos",
+                 *tool_out ? tool_out : history);
+        if (has_cog) fmx_cognitive_state_free(&cog);
+    }
+
+finish:
+    if (cfg->registry && skill && skill->name) {
+        float avg_r = (executed_steps > 0) ? (total_reward / (float)executed_steps) : 0.1f;
+        fmx_skills_record_outcome(cfg->registry, skill->name, goal, avg_r);
+        (void)fmx_skills_save_state(cfg->registry);
+    }
+
+    fmx_neural_destroy(brain);
+    free(history); free(tool_out); free(target); free(last_sig);
+    return 0;
+}
