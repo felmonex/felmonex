@@ -25,7 +25,7 @@ strip --strip-unneeded build/felmonex
 echo "=== [4/4] Verificando mitigaciones binarias ELF ==="
 readelf -l build/felmonex | grep -q "GNU_RELRO" && echo "[OK] RELRO activo"
 readelf -d build/felmonex | grep -q "BIND_NOW" && echo "[OK] Full RELRO (BIND_NOW) activo"
-readelf -l build/felmonex | grep -q "GNU_STACK.*RW " && echo "[OK] NX (No-Execute Stack) activo"
+if ! readelf -l build/felmonex | grep "GNU_STACK" | grep -q "RWE"; then echo "[OK] NX (No-Execute Stack) activo"; else exit 1; fi
 readelf -h build/felmonex | grep -q "DYN" && echo "[OK] PIE (ASLR completo) activo"
 nm -D build/felmonex | grep -q "__stack_chk_fail" && echo "[OK] Stack Canary activo"
 echo "=== AUDITORIA GRADO MILITAR COMPLETADA ==="

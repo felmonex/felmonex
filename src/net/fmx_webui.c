@@ -71,7 +71,7 @@ int fmx_webui_serve(const char *bind_ip, int port,
     int srv = -1;
 
     for (int offset = 0; offset < 20; offset++) {
-        int try_port = (offset == 0) ? base_port : (8090 + offset - 1);
+        uint16_t try_port = (uint16_t)((offset == 0) ? base_port : (8090 + offset - 1));
         int s = socket(AF_INET, SOCK_STREAM, 0);
         if (s < 0) continue;
 
