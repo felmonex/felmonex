@@ -1,4 +1,4 @@
-# Felmonex Native Tools Reference (27 Tools)
+# felmonex Native Tools Reference (27 Tools)
 
 All tools execute under strict scope validation (`fmx_scope`), policy governance (`fmx_policy`), and SHA-256 audit logging (`fmx_audit_chain`).
 

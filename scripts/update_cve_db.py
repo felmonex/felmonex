@@ -15,7 +15,7 @@ def fetch_kev():
     for url in SOURCES:
         try:
             req = urllib.request.Request(url, headers={
-                "User-Agent": "Felmonex-ThreatIntel/1.1",
+                "User-Agent": "felmonex-ThreatIntel/1.1",
                 "Accept": "application/json"
             })
             with urllib.request.urlopen(req, timeout=15) as resp:

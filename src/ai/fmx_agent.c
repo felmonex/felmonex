@@ -100,7 +100,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
         if (cfg->llm_endpoint && *(cfg->llm_endpoint)) {
             fmx_llm_response_t chat_r;
             if (fmx_llm_query(cfg->llm_endpoint,
-                              "Eres Felmonex, asistente experto en ciberseguridad. Responde claro en espanol sin JSON.",
+                              "Eres felmonex, asistente experto en ciberseguridad. Responde claro en espanol sin JSON.",
                               goal, &chat_r) == 0 && chat_r.content && *(chat_r.content)) {
                 snprintf(final_report, report_len, "%s", chat_r.content);
                 fmx_llm_response_free(&chat_r);
@@ -109,7 +109,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
             fmx_llm_response_free(&chat_r);
         }
         snprintf(final_report, report_len,
-                 "Felmonex listo. Indica un objetivo autorizado (IP, dominio o CIDR) y la operacion de auditoria.");
+                 "felmonex listo. Indica un objetivo autorizado (IP, dominio o CIDR) y la operacion de auditoria.");
         return 0;
     }
 
@@ -150,7 +150,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
                 snprintf(sys_ctx, 4096,
                          "%s\n[Sugerencia Neuronal GRU]: tool=%s (%s). "
                          "Responde con JSON {\"tool\":\"nombre\",\"args\":\"param\"} o texto final.",
-                         skill && skill->system_prompt ? skill->system_prompt : "Agente autonomo Felmonex.",
+                         skill && skill->system_prompt ? skill->system_prompt : "Agente autonomo felmonex.",
                          ndec.tool_name ? ndec.tool_name : "nextscan_fast",
                          ndec.rationale ? ndec.rationale : "");
                 fmx_llm_response_t lresp;

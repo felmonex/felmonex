@@ -256,7 +256,7 @@ int fmx_tool_export_report(fmx_shm_handle_t *shm, const char *args, char *out_bu
     bool ok_st  = (shm && fmx_shm_get_stats(shm, &st) == 0);
     bool ok_cog = (shm && fmx_shm_get_cognitive_state(shm, &cog) == 0);
 
-    fprintf(fp, "# Informe Ejecutivo de Auditoria Tecnica - Felmonex v2.0\n\n");
+    fprintf(fp, "# Informe Ejecutivo de Auditoria Tecnica - felmonex v2.0\n\n");
     fprintf(fp, "- **Hallazgos Unicos:** %zu (Criticos: %zu | Altos: %zu)\n",
             ok_st ? st.unique_findings : 0U,
             ok_st ? st.critical_count : 0U,
@@ -318,7 +318,7 @@ int fmx_tool_export_sarif(fmx_shm_handle_t *shm, const char *args, char *out_buf
     cJSON *run  = cJSON_CreateObject();
     cJSON *tool = cJSON_CreateObject();
     cJSON *drv  = cJSON_CreateObject();
-    cJSON_AddStringToObject(drv, "name", "Felmonex");
+    cJSON_AddStringToObject(drv, "name", "felmonex");
     cJSON_AddStringToObject(drv, "version", "2.0.0");
     cJSON_AddItemToObject(tool, "driver", drv);
     cJSON_AddItemToObject(run, "tool", tool);

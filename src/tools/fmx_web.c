@@ -63,7 +63,7 @@ static long perform_http_probe(const char *url, const char *custom_ua,
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, custom_ua ? custom_ua : "Felmonex-Auditor/2.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, custom_ua ? custom_ua : "felmonex-Auditor/2.0");
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, collect_cb);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hb);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect_cb);

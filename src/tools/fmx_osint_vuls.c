@@ -38,7 +38,7 @@ static int http_get_json(const char *url, char *out, size_t cap) {
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "Felmonex-OSINT/2.0");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "felmonex-OSINT/2.0");
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, osint_write_cb);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 4000L);

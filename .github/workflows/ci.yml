@@ -1,4 +1,4 @@
-name: Felmonex Open Core CI
+name: felmonex Open Core CI
 
 on:
   push:

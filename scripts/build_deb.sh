@@ -34,7 +34,7 @@ Section: net
 Priority: optional
 Architecture: amd64
 Depends: libc6, libcurl4, libssl3
-Maintainer: Felmonex Engineering <security@felmonex.local>
+Maintainer: felmonex Engineering <security@felmonex.local>
 Description: Plataforma autonoma de auditoria y validacion continua en C11 con enjambre ReAct, IA neuronal local (GRU/Hebbian) y gobernanza SHA-256.
 CTRL
 
@@ -46,7 +46,7 @@ if command -v setcap >/dev/null 2>&1; then
     setcap cap_net_raw,cap_net_admin+ep /opt/felmonex/bin/felmonex || true
 fi
 chmod -R a+rX /opt/felmonex/data
-echo "[+] Felmonex v1.0.0 Release instalado. Ejecuta 'felmonex --help'."
+echo "[+] felmonex v1.0.0 Release instalado. Ejecuta 'felmonex --help'."
 POST
 chmod 755 "$STAGE/DEBIAN/postinst"
 

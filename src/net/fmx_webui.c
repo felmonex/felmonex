@@ -96,7 +96,7 @@ int fmx_webui_serve(const char *bind_ip, int port,
 
     if (srv < 0) return -1;
 
-    printf("[+] Felmonex WebUI activa en http://%s:%d (Ctrl+C para salir)\n", ip, active_port);
+    printf("[+] felmonex WebUI activa en http://%s:%d (Ctrl+C para salir)\n", ip, active_port);
     fflush(stdout);
     open_browser_async(ip, active_port);
 
@@ -110,7 +110,7 @@ int fmx_webui_serve(const char *bind_ip, int port,
         close(srv);
         return -1;
     }
-    snprintf(brand, 128, "Felmonex");
+    snprintf(brand, 128, "felmonex");
 
     while (1) {
         int cfd = accept(srv, NULL, NULL);

@@ -61,7 +61,7 @@ static int parse_skill_json(const char *filepath, fmx_skill_t *out) {
     out->description = strdup(cJSON_IsString(desc) ? desc->valuestring : "");
 
     cJSON *sys = cJSON_GetObjectItemCaseSensitive(root, "system_prompt");
-    out->system_prompt = strdup(cJSON_IsString(sys) ? sys->valuestring : "Eres un agente especialista de Felmonex.");
+    out->system_prompt = strdup(cJSON_IsString(sys) ? sys->valuestring : "Eres un agente especialista de felmonex.");
 
     cJSON *tools = cJSON_GetObjectItemCaseSensitive(root, "allowed_tools");
     if (cJSON_IsString(tools)) {

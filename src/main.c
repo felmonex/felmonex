@@ -43,7 +43,7 @@ static void bootstrap_runtime_assets(char *out_gov, char *out_scope, char *out_s
     ensure_dir(out_skills);
 
     write_if_missing(out_scope,
-                     "# Felmonex Fail-Closed Scope\n"
+                     "# felmonex Fail-Closed Scope\n"
                      "127.0.0.1\n"
                      "localhost\n");
 

@@ -3,7 +3,7 @@ Version: 1.0.0
 Section: net
 Priority: optional
 Architecture: amd64
-Maintainer: Felmonex Engineering <security@felmonex.local>
+Maintainer: felmonex Engineering <security@felmonex.local>
 Description: Nextsuite - Cybersecurity Suite in C
  A complete offensive security suite built in pure C.
  Includes AI agent, network scanner, fuzzer, password cracker, and more.

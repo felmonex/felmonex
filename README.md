@@ -2,7 +2,7 @@
 
 Self-contained network auditing and security assessment tool written in ISO C11 for Linux (`x86_64`).
 
-Felmonex compiles to a single stripped ELF binary (~73 KB `.deb` package) linking only against `libc`, `OpenSSL`, and `libcurl`. It is designed for environments where installing Python, Node, or heavy runtime dependencies is impractical or disallowed.
+felmonex compiles to a single stripped ELF binary (~73 KB `.deb` package) linking only against `libc`, `OpenSSL`, and `libcurl`. It is designed for environments where installing Python, Node, or heavy runtime dependencies is impractical or disallowed.
 
 ---
 

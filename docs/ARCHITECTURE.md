@@ -1,6 +1,6 @@
-# Felmonex Architecture & Codebase Overview
+# felmonex Architecture & Codebase Overview
 
-Felmonex is a standalone network auditing and security assessment tool written in standard C11 for Linux (`x86_64`). Everything compiles into a single stripped ELF binary (~73 KB `.deb` package) with no Python, Node, or external scripting dependencies.
+felmonex is a standalone network auditing and security assessment tool written in standard C11 for Linux (`x86_64`). Everything compiles into a single stripped ELF binary (~73 KB `.deb` package) with no Python, Node, or external scripting dependencies.
 
 ---
 
