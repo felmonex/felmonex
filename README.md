@@ -63,6 +63,13 @@ sudo dpkg -i dist/felmonex_1.0.0_amd64.deb
 
 ---
 
+## Documentation
+
+- [Architecture & Codebase Overview](docs/ARCHITECTURE.md) — How the core, shared memory governance, local AI, and tools work together.
+- [Native Tools Reference](docs/TOOLS.md) — List of all 27 built-in tools and their risk levels.
+
+---
+
 ## License
 
 **Felmonex Open Core Edition** is licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full details.
