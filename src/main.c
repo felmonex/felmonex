@@ -172,7 +172,7 @@ int main(int argc, char **argv) {
     };
 
     if (argc >= 2 && strcmp(*(argv + 1), "--webui") == 0) {
-        int port = (argc >= 3) ? atoi(*(argv + 2)) : 8080;
+        int port = (argc >= 3) ? atoi(*(argv + 2)) : 8090;
         exit_code = (fmx_webui_serve("127.0.0.1", port, &acfg, &tools) == 0) ? 0 : 1;
         goto cleanup;
     }
