@@ -1,0 +1,6 @@
+5093fb2ce4a490886b46391e66745f50675713eafda0efc0d7961e244e057ce0  ./cve_db.json
+41d80db563fc4d5811296c55f689811873d9c1becdad56eefa7db7faca047b0d  ./fingerprints/ja4_server.nsdb
+2ee90816b152af4933908d2be2b1f394f45de1384b54bbe985aa6b3ec5c965c1  ./fingerprints/operating_systems/os.nsdb
+979e2f72ece945315ad61ed2273340610f152271a7b7b393c672b96c71002032  ./knowledge/advisories.tsv
+6518f55ed3c8e75964eb8a0b01f067885c09a25a4c68051f0861b3d0e5b27f47  ./knowledge/cve_catalog.tsv
+1b38da9ce3259e2f330273532e1832f4aa99f864ccad997020b2a141dd22655b  ./mac_prefixes/oui.csv

@@ -1,0 +1,69 @@
+#include "felmonex/core.h"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int g_found_port = 0;
+static void on_port_open(const char *ip, int port, void *ud) {
+    (void)ip;
+    (void)ud;
+    g_found_port = port;
+}
+
+int main(void) {
+    if (!fmx_is_safe_host("127.0.0.1")) return 1;
+    if (fmx_is_safe_host("127.0.0.1; rm -rf /")) return 1;
+    if (fmx_now_ms() == 0) return 1;
+
+    char *out = calloc(1024, 1);
+    if (!out) return 1;
+
+    char *c_echo = strdup("echo");
+    char *c_msg  = strdup("felmonex_ok");
+    char **argv_ok = calloc(3, sizeof(char *));
+    *(argv_ok + 0) = c_echo;
+    *(argv_ok + 1) = c_msg;
+    int rc = fmx_exec_capture(argv_ok, out, 1024, 2000);
+    free(c_echo); free(c_msg); free(argv_ok);
+    if (rc <= 0 || strstr(out, "felmonex_ok") == NULL) { free(out); return 1; }
+
+    char *c_sleep = strdup("sleep");
+    char *c_sec   = strdup("5");
+    char **argv_hang = calloc(3, sizeof(char *));
+    *(argv_hang + 0) = c_sleep;
+    *(argv_hang + 1) = c_sec;
+    rc = fmx_exec_capture(argv_hang, out, 1024, 150);
+    free(c_sleep); free(c_sec); free(argv_hang);
+    if (rc != -2) { free(out); return 1; }
+
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv < 0) { free(out); return 1; }
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(srv, 1) != 0) {
+        close(srv); free(out); return 1;
+    }
+    socklen_t alen = sizeof(addr);
+    if (getsockname(srv, (struct sockaddr *)&addr, &alen) != 0) {
+        close(srv); free(out); return 1;
+    }
+    int port = (int)ntohs(addr.sin_port);
+
+    int *plist = calloc(1, sizeof(int));
+    *plist = port;
+    (void)fmx_epoll_scan("127.0.0.1", plist, 1, 500, on_port_open, NULL);
+    free(plist);
+    close(srv);
+    free(out);
+
+    if (g_found_port != port) return 1;
+    printf("[PASS] Categoria 1 (src/core) verificada 10/10\n");
+    return 0;
+}

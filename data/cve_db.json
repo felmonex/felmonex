@@ -1,0 +1,134 @@
+[
+  {
+    "cve_id": "CVE-2024-6387",
+    "cpe": "cpe:2.3:a:openbsd:openssh",
+    "product": "openssh",
+    "min_version": "8.5.0",
+    "max_version": "9.7",
+    "cvss": 8.1,
+    "severity": "HIGH",
+    "title": "RegreSSHion: Condicion de carrera remota en manejador de senales sshd",
+    "remediation": "Actualizar OpenSSH a la version 9.8p1 o superior."
+  },
+  {
+    "cve_id": "CVE-2023-38408",
+    "cpe": "cpe:2.3:a:openbsd:openssh",
+    "product": "openssh",
+    "min_version": "5.5",
+    "max_version": "9.3",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Ejecucion remota via reenvio de agente PKCS#11 en ssh-agent",
+    "remediation": "Actualizar OpenSSH a 9.3p2 o superior."
+  },
+  {
+    "cve_id": "CVE-2021-41773",
+    "cpe": "cpe:2.3:a:apache:http_server",
+    "product": "apache",
+    "min_version": "2.4.49",
+    "max_version": "2.4.50",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Path Traversal y ejecucion remota de codigo en Apache HTTP Server 2.4.49/2.4.50",
+    "remediation": "Actualizar Apache HTTP Server a 2.4.51 o superior."
+  },
+  {
+    "cve_id": "CVE-2023-25690",
+    "cpe": "cpe:2.3:a:apache:http_server",
+    "product": "apache",
+    "min_version": "2.4.0",
+    "max_version": "2.4.55",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "HTTP Request Smuggling en mod_proxy de Apache HTTP Server",
+    "remediation": "Actualizar Apache HTTP Server a 2.4.56 o superior."
+  },
+  {
+    "cve_id": "CVE-2021-23017",
+    "cpe": "cpe:2.3:a:f5:nginx",
+    "product": "nginx",
+    "min_version": "0.6.18",
+    "max_version": "1.20.0",
+    "cvss": 7.7,
+    "severity": "HIGH",
+    "title": "Desbordamiento de 1-byte en el resolver DNS de Nginx",
+    "remediation": "Actualizar Nginx a 1.20.1 / 1.21.0 o superior."
+  },
+  {
+    "cve_id": "CVE-2024-4577",
+    "cpe": "cpe:2.3:a:php:php",
+    "product": "php",
+    "min_version": "8.0.0",
+    "max_version": "8.3.7",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Inyeccion de argumentos CGI en PHP permitiendo ejecucion remota de codigo",
+    "remediation": "Actualizar PHP a 8.3.8 / 8.2.20 / 8.1.29 o superior."
+  },
+  {
+    "cve_id": "CVE-2023-2982",
+    "cpe": "cpe:2.3:a:wordpress:wordpress",
+    "product": "wordpress",
+    "min_version": "4.0",
+    "max_version": "6.2.1",
+    "cvss": 8.8,
+    "severity": "HIGH",
+    "title": "Omission de autenticacion en plugins/nucleo desactualizado de WordPress",
+    "remediation": "Actualizar WordPress a la ultima rama estable (6.6+) y parchar plugins."
+  },
+  {
+    "cve_id": "CVE-2023-28121",
+    "cpe": "cpe:2.3:a:woocommerce:woocommerce",
+    "product": "woocommerce",
+    "min_version": "3.0.0",
+    "max_version": "7.7.0",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "Suplantacion de identidad administrativa en WooCommerce Payments",
+    "remediation": "Actualizar WooCommerce y WooCommerce Payments inmediatamente."
+  },
+  {
+    "cve_id": "CVE-2023-23752",
+    "cpe": "cpe:2.3:a:joomla:joomla",
+    "product": "joomla",
+    "min_version": "4.0.0",
+    "max_version": "4.2.7",
+    "cvss": 7.5,
+    "severity": "HIGH",
+    "title": "Exposicion no autenticada de credenciales de configuracion via API web en Joomla",
+    "remediation": "Actualizar Joomla! a la version 4.2.8 o superior."
+  },
+  {
+    "cve_id": "CVE-2022-0543",
+    "cpe": "cpe:2.3:a:redis:redis",
+    "product": "redis",
+    "min_version": "2.0.0",
+    "max_version": "6.2.6",
+    "cvss": 10.0,
+    "severity": "CRITICAL",
+    "title": "Escape de sandbox Lua en Redis permitiendo ejecucion arbitraria",
+    "remediation": "Actualizar Redis y bloquear acceso externo al puerto 6379."
+  },
+  {
+    "cve_id": "CVE-2017-0144",
+    "cpe": "cpe:2.3:o:microsoft:windows_smb",
+    "product": "smb",
+    "min_version": "1.0",
+    "max_version": "1.0",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "title": "EternalBlue: Ejecucion remota de codigo en SMBv1 expuesto",
+    "remediation": "Deshabilitar SMBv1 y bloquear puertos TCP 139/445 en el perimetro."
+  },
+  {
+    "cve_id": "CVE-2011-2523",
+    "cpe": "cpe:2.3:a:vsftpd:vsftpd",
+    "product": "vsftpd",
+    "min_version": "2.3.4",
+    "max_version": "2.3.4",
+    "cvss": 10.0,
+    "severity": "CRITICAL",
+    "title": "Puerta trasera comprometida en paquete fuente vsftpd 2.3.4",
+    "remediation": "Reemplazar inmediatamente vsftpd 2.3.4 por una version oficial verificada."
+  }
+]

@@ -1,0 +1,11 @@
+Package: felmonex
+Version: 1.0.0
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: Felmonex Engineering <security@felmonex.io>
+Depends: libc6, libssl3, libcurl4
+Description: Deterministic air-gapped network auditing engine in ISO C11
+ Felmonex is a self-contained network reconnaissance, asset discovery, and
+ offline vulnerability correlation tool written in standard C11. Operates
+ without external LLM APIs, Python/JVM runtimes, or cloud telemetry.

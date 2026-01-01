@@ -1,0 +1,16 @@
+Felmonex Open-Core Edition
+Copyright (c) 2026 Felmonex Engineering
+
+This distribution includes or links against the following third-party software:
+
+1. cJSON (https://github.com)
+   Copyright (c) 2009-2017 Dave Gamble and cJSON contributors
+   Licensed under the MIT License.
+
+2. OpenSSL (https://openssl.org)
+   Copyright (c) 1998-2026 The OpenSSL Project Authors
+   Licensed under the Apache License 2.0.
+
+3. libcurl (https://curl.se)
+   Copyright (c) 1996-2026 Daniel Stenberg and contributors
+   Licensed under the curl License.
