@@ -1,4 +1,4 @@
-# Felmonex
+# felmonex
 
 Self-contained network auditing and security assessment tool written in ISO C11 for Linux (`x86_64`).
 
