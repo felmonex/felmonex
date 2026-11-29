@@ -49,11 +49,15 @@ scripts/            Hardening verification and deterministic .deb build scripts
 ### Debian / Ubuntu / Kali / Linux Mint (`.deb`)
 
 ```bash
-GH="https://github.com"
+GH="https://github.com/felmonex/Felmonex"
+
 wget "$GH/releases/download/v1.0.0/felmonex_1.0.0_amd64.deb"
 wget "$GH/releases/download/v1.0.0/SHA256SUMS"
+
 sha256sum -c SHA256SUMS
-sudo dpkg -i felmonex_1.0.0_amd64.deb
+
+sudo apt install ./felmonex_1.0.0_amd64.deb
+
 ```
 
 ### From Source
