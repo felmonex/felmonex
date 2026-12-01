@@ -1,0 +1,28 @@
+name: Close External Pull Requests
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close PR with message
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: "Gracias por tu interés en FELMONEX. Este proyecto es de código abierto (AGPLv3) para uso y auditoría, pero no aceptamos contribuciones externas de código para mantener la integridad de la propiedad intelectual. Si encontraste un fallo de seguridad, por favor consulta SECURITY.md."
+            });
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              state: "closed"
+            });
