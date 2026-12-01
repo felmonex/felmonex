@@ -65,7 +65,7 @@ sudo apt install ./felmonex_1.0.0_amd64.deb
 Requires `gcc` or `clang`, `cmake >= 3.20`, `libssl-dev`, and `libcurl4-openssl-dev`.
 
 ```bash
-git clone https://github.com.git
+git clone https://github.com
 cd felmonex
 ./scripts/hardening_verify.sh
 ```
@@ -100,6 +100,18 @@ End-to-end process execution times measured across 5 consecutive runs on Linux (
 | `voi_plan` | **3.77 ms** | 3.97 ms | Local Hebbian (`16->24->6`) scoring |
 | `net_discover` | **3.78 ms** | 4.04 ms | `/proc/net/arp` + IEEE OUI vendor lookup |
 | `nextscan_fast 127.0.0.1` | **4.26 ms** | 4.40 ms | Non-blocking `epoll` TCP top-24 port scan |
+
+---
+
+## Enterprise Edition & Commercial Licensing
+
+While the core engine is available under **GNU AGPLv3** for open auditing and community use, an **Enterprise / OEM Edition** (`-DFMX_ENTERPRISE=ON`) is available for commercial deployment, SaaS integration, or full IP acquisition:
+
+- **Extended Exploitation & Runtime SDK (`libexploit_next`):** Proprietary modules, automated verification workflows, and extended JSON assessment profiles.
+- **Cross-Platform Support:** Native Windows compatibility layer alongside Linux `x86_64`.
+- **Clean IP & Commercial Terms:** 100% authored in-house with zero third-party code encumbrances (external PRs disabled). Available for commercial dual-licensing, OEM sensor embedding, or full IP transfer.
+
+For commercial licensing, OEM integration, or acquisition inquiries, please contact the author directly via GitHub profile or open a confidential inquiry.
 
 ---
 
