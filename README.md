@@ -65,7 +65,7 @@ sudo apt install ./felmonex_1.0.0_amd64.deb
 Requires `gcc` or `clang`, `cmake >= 3.20`, `libssl-dev`, and `libcurl4-openssl-dev`.
 
 ```bash
-git clone https://github.com/felmonex/felmonex.git.git
+git clone https://github.com/felmonex/felmonex.git
 cd felmonex
 ./scripts/hardening_verify.sh
 ```
