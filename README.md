@@ -49,7 +49,7 @@ scripts/            Hardening verification and deterministic .deb build scripts
 ### Debian / Ubuntu / Kali / Linux Mint (`.deb`)
 
 ```bash
-GH="https://github.com/felmonex/Felmonex"
+GH="https://github.com/felmonex/felmonex"
 
 wget "$GH/releases/download/v1.0.0/felmonex_1.0.0_amd64.deb"
 wget "$GH/releases/download/v1.0.0/SHA256SUMS"
@@ -65,7 +65,7 @@ sudo apt install ./felmonex_1.0.0_amd64.deb
 Requires `gcc` or `clang`, `cmake >= 3.20`, `libssl-dev`, and `libcurl4-openssl-dev`.
 
 ```bash
-git clone https://github.com.git
+git clone https://github.com/felmonex/felmonex.git.git
 cd felmonex
 ./scripts/hardening_verify.sh
 ```
