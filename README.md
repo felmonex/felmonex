@@ -103,6 +103,18 @@ End-to-end process execution times measured across 5 consecutive runs on Linux (
 
 ---
 
+## Enterprise Edition & Commercial Licensing
+
+While the core engine is available under **GNU AGPLv3** for open auditing and community use, an **Enterprise / OEM Edition** (`-DFMX_ENTERPRISE=ON`) is available for commercial deployment, SaaS integration, or full IP acquisition:
+
+- **Extended Exploitation & Runtime SDK (`libexploit_next`):** Proprietary modules, automated verification workflows, and extended JSON assessment profiles.
+- **Cross-Platform Support:** Native Windows compatibility layer alongside Linux `x86_64`.
+- **Clean IP & Commercial Terms:** 100% authored in-house with zero third-party code encumbrances (external PRs disabled). Available for commercial dual-licensing, OEM sensor embedding, or full IP transfer.
+
+For commercial licensing, OEM integration, or acquisition inquiries, please contact the author directly via GitHub profile or open a confidential inquiry.
+
+---
+
 ## Documentation
 
 - [Architecture & Internals](docs/ARCHITECTURE.md)
