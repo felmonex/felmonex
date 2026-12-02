@@ -86,6 +86,54 @@ static float compute_observation_reward(const char *obs, int exec_rc) {
     if (strlen(obs) > 120U) r += 0.15f;
     return (r > 1.0f) ? 1.0f : r;
 }
+static int is_lan_discovery_intent(const char *goal) {
+    if (!goal) return 0;
+    const char *keys[] = {"red", "dispositivo", "conectado", "lan", "equipo", "wifi", "vecino", "host", "subred"};
+    char buf[512];
+    size_t i = 0;
+    while (*(goal + i) && i < sizeof(buf) - 1) {
+        char c = *(goal + i);
+        *(buf + i) = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+        i++;
+    }
+    *(buf + i) = '\0';
+    for (size_t k = 0; k < sizeof(keys) / sizeof(*(keys + 0)); k++) {
+        if (strstr(buf, *(keys + k)) != NULL) return 1;
+    }
+    return 0;
+}
+
+static size_t extract_discovered_ips(const char *text, char ips[][32], size_t max_ips) {
+    if (!text || !ips || max_ips == 0) return 0;
+    size_t count = 0;
+    const char *p = text;
+    while (*p && count < max_ips) {
+        if (*p >= '0' && *p <= '9') {
+            unsigned int a = 0, b = 0, c = 0, d = 0;
+            int consumed = 0;
+            if (sscanf(p, "%u.%u.%u.%u%n", &a, &b, &c, &d, &consumed) == 4 &&
+                a <= 255 && b <= 255 && c <= 255 && d <= 255 && consumed >= 7) {
+                char cand[32];
+                snprintf(cand, sizeof(cand), "%u.%u.%u.%u", a, b, c, d);
+                if (strcmp(cand, "127.0.0.1") != 0 && strcmp(cand, "0.0.0.0") != 0 && d != 0 && d != 255) {
+                    int dup = 0;
+                    for (size_t j = 0; j < count; j++) {
+                        if (strcmp(*(ips + j), cand) == 0) { dup = 1; break; }
+                    }
+                    if (!dup) {
+                        snprintf(*(ips + count), 32, "%s", cand);
+                        count++;
+                    }
+                }
+                p += consumed;
+                continue;
+            }
+        }
+        p++;
+    }
+    return count;
+}
+
 int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
                   char *final_report, size_t report_len) {
     if (!cfg || !goal || !final_report || report_len == 0) return -1;
@@ -175,12 +223,30 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
         }
 
         if (!chosen_tool) {
-            if (!ndec.tool_name || ndec.confidence < 0.16f) {
-                fmx_neural_decision_free(&ndec);
-                break;
+            if (!*target && is_lan_discovery_intent(goal)) {
+                if (step == 0) {
+                    chosen_tool = strdup("net_discover");
+                    chosen_args = strdup("local");
+                } else {
+                    char lan_ips[16][32];
+                    size_t n_ips = extract_discovered_ips(history, lan_ips, 16);
+                    size_t idx = (size_t)(step - 1);
+                    if (idx < n_ips) {
+                        chosen_tool = strdup("nextscan_fast");
+                        chosen_args = strdup(*(lan_ips + idx));
+                    } else {
+                        fmx_neural_decision_free(&ndec);
+                        break;
+                    }
+                }
+            } else {
+                if (!ndec.tool_name || ndec.confidence < 0.16f) {
+                    fmx_neural_decision_free(&ndec);
+                    break;
+                }
+                chosen_tool = strdup(ndec.tool_name);
+                chosen_args = strdup(*target ? target : "127.0.0.1");
             }
-            chosen_tool = strdup(ndec.tool_name);
-            chosen_args = strdup(*target ? target : "127.0.0.1");
         }
 
         char *sig = calloc(600, 1);
