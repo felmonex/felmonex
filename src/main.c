@@ -111,21 +111,9 @@ static void print_banner(const fmx_license_info_t *lic) {
 }
 
 static void print_help(void) {
-    printf("Comandos disponibles en consola:\n"
-           "  /status                  Ver telemetria SHM y estado neuronal Hebbiano\n"
-           "  /skills                  Ver skills cargadas y aprendizaje acumulado (EMA/episodios)\n"
-           "  /tools                   Listar las 27 herramientas nativas disponibles\n"
-           "  /tool <nombre> [args]    Ejecutar una herramienta directamente bajo gobernanza\n"
-           "  /swarm <objetivo>        Desplegar 4 agentes especialistas en paralelo sobre SHM\n"
-           "  /approve <tool> <target> Aprobar temporalmente (5 min) una accion de alto riesgo\n"
-           "  /audit                   Verificar integridad criptografica SHA-256 de audit_chain\n"
-           "  /help                    Mostrar esta ayuda\n"
-           "  /exit                    Cerrar sesion de forma segura\n"
-           "  <objetivo en espanol>    Ejecutar mision autonoma con Agente ReAct + Neuronas GRU\n\n"
-           "Opciones de linea de comandos (CLI):\n"
-           "  felmonex --webui [port]          Iniciar interfaz web local (por defecto 127.0.0.1:8080)\n"
-           "  felmonex --tool <nombre> [args]  Ejecutar una herramienta sin entrar al modo interactivo\n"
-           "  felmonex --help                  Mostrar este listado de comandos\n\n");
+    printf("Modos de ejecucion:\n"
+           "  felmonex                 Iniciar en modo texto (consola interactiva)\n"
+           "  felmonex --webui [port]  Iniciar interfaz web local (http://127.0.0.1:8080)\n\n");
 }
 
 int main(int argc, char **argv) {
