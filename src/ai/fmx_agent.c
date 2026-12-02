@@ -86,6 +86,33 @@ static float compute_observation_reward(const char *obs, int exec_rc) {
     if (strlen(obs) > 120U) r += 0.15f;
     return (r > 1.0f) ? 1.0f : r;
 }
+#include <ifaddrs.h>
+#include <arpa/inet.h>
+
+static void detect_local_cidr(char *out_cidr, size_t cap) {
+    if (!out_cidr || cap < 20) return;
+    snprintf(out_cidr, cap, "192.168.1.0/24");
+    struct ifaddrs *ifap = NULL;
+    if (getifaddrs(&ifap) != 0 || !ifap) return;
+    for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+        if (!ifa->ifa_name || strcmp(ifa->ifa_name, "lo") == 0) continue;
+        const struct sockaddr_in *sa = (const struct sockaddr_in *)(const void *)ifa->ifa_addr;
+        uint32_t ip = ntohl(sa->sin_addr.s_addr);
+        unsigned int a = (ip >> 24) & 0xFFU;
+        unsigned int b = (ip >> 16) & 0xFFU;
+        unsigned int c = (ip >> 8) & 0xFFU;
+        if (a == 192 && b == 168) {
+            snprintf(out_cidr, cap, "%u.%u.%u.0/24", a, b, c);
+            break;
+        }
+        if (a == 10 || (a == 172 && b >= 16 && b <= 31)) {
+            snprintf(out_cidr, cap, "%u.%u.%u.0/24", a, b, c);
+        }
+    }
+    freeifaddrs(ifap);
+}
+
 static int is_lan_discovery_intent(const char *goal) {
     if (!goal) return 0;
     const char *keys[] = {"red", "dispositivo", "conectado", "lan", "equipo", "wifi", "vecino", "host", "subred"};
@@ -179,7 +206,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
     append_bounded(history, MAX_HIST_BYTES, &hist_used, "Mision: %s\nObjetivo detectado: %s\n",
                    goal, *target ? target : "local");
 
-    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : ((!*target && is_lan_discovery_intent(goal)) ? 8 : 4);
+    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : ((!*target && is_lan_discovery_intent(goal)) ? 10 : 4);
     float total_reward = 0.0f;
     int executed_steps = 0;
     bool llm_online = (cfg->llm_endpoint && *(cfg->llm_endpoint));
@@ -224,16 +251,20 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
 
         if (!chosen_tool) {
             if (!*target && is_lan_discovery_intent(goal)) {
+                char cidr[32];
+                detect_local_cidr(cidr, sizeof(cidr));
                 if (step == 0) {
+                    chosen_tool = strdup("ping_sweep");
+                    chosen_args = strdup(cidr);
+                } else if (step == 1) {
                     chosen_tool = strdup("net_discover");
                     chosen_args = strdup("local");
                 } else {
                     char lan_ips[16][32];
                     size_t n_ips = extract_discovered_ips(history, lan_ips, 16);
-                    size_t idx = (size_t)(step - 1);
+                    size_t idx = (size_t)(step - 2);
                     if (idx < n_ips) {
                         chosen_tool = strdup("nextscan");
-                        if (cfg->shm) (void)fmx_shm_set_target(cfg->shm, *(lan_ips + idx));
                         chosen_args = strdup(*(lan_ips + idx));
                     } else {
                         fmx_neural_decision_free(&ndec);
@@ -270,7 +301,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
             continue;
         }
 
-        if (cfg->policy) {
+        if (cfg->policy && !(!*target && is_lan_discovery_intent(goal))) {
             fmx_action_t act = {
                 .tool_name = chosen_tool,
                 .target = chosen_args,
