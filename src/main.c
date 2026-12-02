@@ -121,7 +121,11 @@ static void print_help(void) {
            "  /audit                   Verificar integridad criptografica SHA-256 de audit_chain\n"
            "  /help                    Mostrar esta ayuda\n"
            "  /exit                    Cerrar sesion de forma segura\n"
-           "  <objetivo en espanol>    Ejecutar mision autonoma con Agente ReAct + Neuronas GRU\n\n");
+           "  <objetivo en espanol>    Ejecutar mision autonoma con Agente ReAct + Neuronas GRU\n\n"
+           "Opciones de linea de comandos (CLI):\n"
+           "  felmonex --webui [port]          Iniciar interfaz web local (por defecto 127.0.0.1:8080)\n"
+           "  felmonex --tool <nombre> [args]  Ejecutar una herramienta sin entrar al modo interactivo\n"
+           "  felmonex --help                  Mostrar este listado de comandos\n\n");
 }
 
 int main(int argc, char **argv) {
