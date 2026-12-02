@@ -179,7 +179,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
     append_bounded(history, MAX_HIST_BYTES, &hist_used, "Mision: %s\nObjetivo detectado: %s\n",
                    goal, *target ? target : "local");
 
-    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : 4;
+    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : ((!*target && is_lan_discovery_intent(goal)) ? 8 : 4);
     float total_reward = 0.0f;
     int executed_steps = 0;
     bool llm_online = (cfg->llm_endpoint && *(cfg->llm_endpoint));
@@ -232,7 +232,8 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
                     size_t n_ips = extract_discovered_ips(history, lan_ips, 16);
                     size_t idx = (size_t)(step - 1);
                     if (idx < n_ips) {
-                        chosen_tool = strdup("nextscan_fast");
+                        chosen_tool = strdup("nextscan");
+                        if (cfg->shm) (void)fmx_shm_set_target(cfg->shm, *(lan_ips + idx));
                         chosen_args = strdup(*(lan_ips + idx));
                     } else {
                         fmx_neural_decision_free(&ndec);
@@ -274,7 +275,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
                 .tool_name = chosen_tool,
                 .target = chosen_args,
                 .agent_id = (skill && skill->name) ? skill->name : "fmx_agent",
-                .declared_risk = skill ? skill->default_risk : FMX_RISK_MEDIUM,
+                .declared_risk = (!*target && is_lan_discovery_intent(goal)) ? FMX_RISK_LOW : (skill ? skill->default_risk : FMX_RISK_MEDIUM),
                 .estimated_requests = 1U
             };
             fmx_policy_result_t pres = fmx_policy_evaluate(cfg->policy, &act);
@@ -311,7 +312,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
         free(chosen_args);
         fmx_neural_decision_free(&ndec);
 
-        if (!llm_online && step_reward >= 0.75f && executed_steps >= 2) break;
+        if (!llm_online && !(!*target && is_lan_discovery_intent(goal)) && step_reward >= 0.75f && executed_steps >= 2) break;
     }
 
     if (*final_report == '\0') {
