@@ -113,6 +113,24 @@ static void detect_local_cidr(char *out_cidr, size_t cap) {
     freeifaddrs(ifap);
 }
 
+static int is_web_osint_intent(const char *goal, const char *target) {
+    if (!goal || !target || !*target) return 0;
+    if (strcmp(target, "127.0.0.1") == 0 || strcmp(target, "localhost") == 0) return 0;
+    const char *keys[] = {"osint", "web", "sitio", "pagina", "dominio", "vulnerabilidad", "vuln", "audita", "investiga", "http", "https", "subdominio", "shodan"};
+    char buf[512];
+    size_t i = 0;
+    while (*(goal + i) && i < sizeof(buf) - 1) {
+        char c = *(goal + i);
+        *(buf + i) = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+        i++;
+    }
+    *(buf + i) = '\0';
+    for (size_t k = 0; k < sizeof(keys) / sizeof(*(keys + 0)); k++) {
+        if (strstr(buf, *(keys + k)) != NULL) return 1;
+    }
+    return 0;
+}
+
 static int is_lan_discovery_intent(const char *goal) {
     if (!goal) return 0;
     const char *keys[] = {"red", "dispositivo", "conectado", "lan", "equipo", "wifi", "vecino", "host", "subred"};
@@ -206,7 +224,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
     append_bounded(history, MAX_HIST_BYTES, &hist_used, "Mision: %s\nObjetivo detectado: %s\n",
                    goal, *target ? target : "local");
 
-    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : ((!*target && is_lan_discovery_intent(goal)) ? 10 : 4);
+    int max_steps = (cfg->max_steps > 0 && cfg->max_steps <= 12) ? cfg->max_steps : (((!*target && is_lan_discovery_intent(goal)) || is_web_osint_intent(goal, target)) ? 10 : 4);
     float total_reward = 0.0f;
     int executed_steps = 0;
     bool llm_online = (cfg->llm_endpoint && *(cfg->llm_endpoint));
@@ -270,6 +288,20 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
                         fmx_neural_decision_free(&ndec);
                         break;
                     }
+                }
+            } else if (is_web_osint_intent(goal, target)) {
+                const char *pipeline[] = {
+                    "osint_audit", "dns_enum", "tls_audit",
+                    "web_audit", "waf_probe", "shodan_recon", "my_vuls"
+                };
+                size_t pipe_len = sizeof(pipeline) / sizeof(*(pipeline + 0));
+                if ((size_t)step < pipe_len) {
+                    const char *t_sel = *(pipeline + step);
+                    chosen_tool = strdup(t_sel);
+                    chosen_args = strdup(strcmp(t_sel, "my_vuls") == 0 ? "" : target);
+                } else {
+                    fmx_neural_decision_free(&ndec);
+                    break;
                 }
             } else {
                 if (!ndec.tool_name || ndec.confidence < 0.16f) {
@@ -343,7 +375,7 @@ int fmx_agent_run(const fmx_agent_cfg_t *cfg, const char *goal,
         free(chosen_args);
         fmx_neural_decision_free(&ndec);
 
-        if (!llm_online && !(!*target && is_lan_discovery_intent(goal)) && step_reward >= 0.75f && executed_steps >= 2) break;
+        if (!llm_online && !(!*target && is_lan_discovery_intent(goal)) && !is_web_osint_intent(goal, target) && step_reward >= 0.75f && executed_steps >= 2) break;
     }
 
     if (*final_report == '\0') {
