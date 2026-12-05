@@ -1,7 +1,8 @@
-# Licensing & Intellectual Property Governance
+# Licensing & IP Separation
 
-## Dual-Licensing Architecture
-Felmonex operates under a strict Open-Core model with complete physical and legal separation:
-1. **Felmonex Open-Core (`open_core`):** Licensed under **GNU AGPLv3**. External contributions are governed by `CLA.md` to ensure clean upstream/downstream compatibility.
-2. **Felmonex Enterprise (`private_enterprise`):** Licensed under a proprietary commercial agreement (HWID-bound annual subscription). Contains independent enterprise modules, static Windows builds, VOI SHA-256 scheduling, and PDF/SARIF reporting.
-3. **Zero Cross-Contamination:** No third-party AGPL code is incorporated into the proprietary Enterprise codebase without explicit copyright ownership or CLA coverage.
+Felmonex is maintained in two physically and legally separated repositories:
+
+1. **Felmonex Open-Core (`open_core`):** Distributed under the GNU Affero General Public License v3.0 (GNU AGPLv3). External contributions are accepted under `CLA.md`.
+2. **Felmonex Enterprise (`private_enterprise`):** Distributed under a commercial license bound to node hardware ID (HWID) and expiration timestamp. Includes proprietary modules, native Windows x86_64 builds, VOI scheduling, and PDF/SARIF exporters.
+
+No third-party AGPLv3 code without copyright assignment or CLA coverage is merged into the proprietary codebase.
