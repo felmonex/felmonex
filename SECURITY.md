@@ -13,3 +13,12 @@ If you discover a security vulnerability in **felmonex Open Core Edition** (such
 - **Channel:** Open a private Security Advisory on GitHub (`Security -> Advisories -> Report a vulnerability`) or contact `security@felmonex.local`.
 - **Response SLA:** Initial acknowledgment within 48 hours; remediation patch target within 7 days for critical issues.
 - **Note:** Only test felmonex against targets explicitly authorized in your governance scope (`fmx_scope`).
+
+## What Felmonex Is / Is Not (Compliance & Scope Declaration)
+- **What Felmonex IS:** A deterministic, defensive network reconnaissance, asset discovery, and configuration/vulnerability correlation engine designed for authorized internal auditing and air-gapped compliance verification.
+- **What Felmonex IS NOT:** It is **not** an exploitation framework. It contains **zero offensive payloads**, zero shellcode generators, zero credential brute-forcers, and zero command-and-control (C2) capabilities.
+- **Hard Scope Guardrail:** All network probes are strictly gated at the transport layer by `scope` validation before packet emission, and every action is recorded in a tamper-evident SHA-256 audit chain.
+
+## Privilege & Attack Surface Mitigations (`cap_net_raw` / `cap_net_admin`)
+- Raw socket capabilities are restricted strictly to packet capture and passive/active service fingerprinting modules.
+- All untrusted network inputs (HTTP headers, TLS handshakes, JSON CVE catalogs, and host scope strings) are parsed in ISO C11 with `-Wall -Wextra -Wpedantic`, verified clean under **ASan/UBSan**, and continuously tested via **libFuzzer** harnesses.
