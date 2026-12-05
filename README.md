@@ -125,3 +125,11 @@ For commercial licensing, OEM integration, or acquisition inquiries, please cont
 ## License
 
 Licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+---
+
+## Enterprise & Commercial Licensing
+
+For commercial licensing, air-gapped Windows x86_64 builds, technical evaluations, or security inquiries, contact:
+
+- **Email:** felmo0@proton.me
