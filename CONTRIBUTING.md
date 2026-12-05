@@ -1,9 +1,9 @@
-# Política de Contribuciones
+# Contribution Policy
 
-**FELMONEX** se publica bajo la licencia **GNU AGPLv3** con fines de transparencia, auditoría de seguridad y uso comunitario.
+Felmonex Open-Core is published under the **GNU Affero General Public License v3.0 (GNU AGPLv3)** to enable public security auditing, reproducibility, and community inspection.
 
-Actualmente **no aceptamos Pull Requests ni contribuciones de código externas**. Esta medida garantiza que la titularidad de los derechos de autor (copyright) permanezca íntegra y libre de gravámenes de terceros.
+## Issues & Security Reports
 
-* **Reportes de errores:** Puedes abrir un *Issue* describiendo el comportamiento esperado y el actual (sin adjuntar parches de código).
-* **Vulnerabilidades de seguridad:** Consulta el archivo [SECURITY.md](SECURITY.md) para realizar un reporte responsable.
-* **Licenciamiento comercial y Enterprise:** Para consultas sobre licencias propietarias o adquisición de propiedad intelectual, contacta directamente al autor.
+- **Bug Reports:** Open an issue describing the environment, steps to reproduce, and observed output.
+- **Security Vulnerabilities:** Follow the disclosure instructions in [SECURITY.md](SECURITY.md).
+- **Pull Requests:** Unsolicited code pull requests are currently closed to preserve clear copyright provenance across our dual-licensed architecture. If you wish to submit a patch, review and sign [CLA.md](CLA.md) first.

@@ -103,7 +103,7 @@ static void bootstrap_runtime_assets(char *out_gov, char *out_scope, char *out_s
 static void print_banner(const fmx_license_info_t *lic) {
     printf("\n"
            "========================================================================\n"
-           "  FELMONEX v2.0.0 - Autonomous Cognitive Security & Audit Engine (C11)\n"
+           "  FELMONEX v1.0.0 - Autonomous Cognitive Security & Audit Engine (C11)\n"
            "  Licencia: %s | HWID: %.16s...\n"
            "========================================================================\n",
            (lic && lic->tier) ? lic->tier : "OPEN-CORE (AGPLv3)",
