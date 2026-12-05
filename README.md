@@ -111,7 +111,7 @@ While the core engine is available under **GNU AGPLv3** for open auditing and co
 - **Cross-Platform Support:** Native Windows compatibility layer alongside Linux `x86_64`.
 - **Clean IP & Commercial Terms:** 100% authored in-house with zero third-party code encumbrances (external PRs disabled). Available for commercial dual-licensing, OEM sensor embedding, or full IP transfer.
 
-For commercial licensing, OEM integration, or acquisition inquiries, please contact the author directly via GitHub profile or open a confidential inquiry.
+For commercial licensing, OEM integration, or acquisition inquiries, please contact **felmo0@proton.me**.
 
 ---
 
@@ -125,11 +125,3 @@ For commercial licensing, OEM integration, or acquisition inquiries, please cont
 ## License
 
 Licensed under the **GNU Affero General Public License v3.0 (AGPLv3)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
----
-
-## Enterprise & Commercial Licensing
-
-For commercial licensing, air-gapped Windows x86_64 builds, technical evaluations, or security inquiries, contact:
-
-- **Email:** felmo0@proton.me
