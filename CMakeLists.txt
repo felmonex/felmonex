@@ -56,24 +56,7 @@ add_library(fmx_governance STATIC
     src/governance/fmx_policy.c
 )
 target_compile_options(fmx_governance PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(fmx_governance PRIVATE fmx_core cjson m Threads::Threads rt)
-
-add_library(fmx_net STATIC
-    src/net/fmx_http.c
-    src/net/fmx_webui.c
-)
-target_compile_options(fmx_net PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(fmx_net PRIVATE fmx_ai fmx_tools fmx_governance cjson CURL::libcurl)
-
-add_library(fmx_ai STATIC
-    src/ai/fmx_neural.c
-    src/ai/fmx_skills.c
-    src/ai/fmx_llm.c
-    src/ai/fmx_agent.c
-    src/ai/fmx_swarm.c
-)
-target_compile_options(fmx_ai PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(fmx_ai PRIVATE fmx_core fmx_governance fmx_net cjson m Threads::Threads)
+target_link_libraries(fmx_governance PRIVATE fmx_core cjson Threads::Threads rt)
 
 add_library(fmx_tools STATIC
     src/tools/fmx_tools_registry.c
@@ -86,9 +69,16 @@ add_library(fmx_tools STATIC
 target_compile_options(fmx_tools PRIVATE ${FMX_STRICT_FLAGS})
 target_link_libraries(fmx_tools PRIVATE fmx_core fmx_governance fmx_net cjson OpenSSL::SSL OpenSSL::Crypto CURL::libcurl m)
 
+add_library(fmx_net STATIC
+    src/net/fmx_http.c
+    src/net/fmx_webui.c
+)
+target_compile_options(fmx_net PRIVATE ${FMX_STRICT_FLAGS})
+target_link_libraries(fmx_net PRIVATE fmx_tools fmx_governance cjson CURL::libcurl)
+
 add_executable(felmonex src/main.c)
 target_compile_options(felmonex PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(felmonex PRIVATE fmx_net fmx_tools fmx_ai fmx_security fmx_governance fmx_core)
+target_link_libraries(felmonex PRIVATE fmx_net fmx_tools fmx_security fmx_governance fmx_core)
 
 enable_testing()
 add_executable(test_core tests/test_core.c)
@@ -106,29 +96,10 @@ target_compile_options(test_governance PRIVATE ${FMX_STRICT_FLAGS} -UNDEBUG)
 target_link_libraries(test_governance PRIVATE fmx_governance)
 add_test(NAME governance COMMAND test_governance)
 
-add_executable(test_ai tests/test_ai.c)
-target_compile_options(test_ai PRIVATE ${FMX_STRICT_FLAGS} -UNDEBUG)
-target_link_libraries(test_ai PRIVATE fmx_ai)
-add_test(NAME ai COMMAND test_ai)
-
 add_executable(test_tools tests/test_tools.c)
 target_compile_options(test_tools PRIVATE ${FMX_STRICT_FLAGS} -UNDEBUG)
-target_link_libraries(test_tools PRIVATE fmx_tools fmx_ai)
+target_link_libraries(test_tools PRIVATE fmx_tools)
 add_test(NAME tools COMMAND test_tools)
 
 install(TARGETS felmonex RUNTIME DESTINATION bin)
-
-option(FMX_BUILD_FUZZ "Build libFuzzer harnesses (requires Clang)" OFF)
-if(FMX_BUILD_FUZZ)
-    add_executable(fuzz_cve_json fuzz/fuzz_cve_json.c)
-    target_compile_options(fuzz_cve_json PRIVATE -g -O1 -fsanitize=fuzzer,address,undefined)
-    target_link_options(fuzz_cve_json PRIVATE -fsanitize=fuzzer,address,undefined)
-    target_link_libraries(fuzz_cve_json PRIVATE cjson)
-
-    add_executable(fuzz_scope_host fuzz/fuzz_scope_host.c)
-    target_compile_options(fuzz_scope_host PRIVATE -g -O1 -fsanitize=fuzzer,address,undefined)
-    target_link_options(fuzz_scope_host PRIVATE -fsanitize=fuzzer,address,undefined)
-    target_link_libraries(fuzz_scope_host PRIVATE fmx_governance fmx_core)
-endif()
-
-install(DIRECTORY data/ DESTINATION share/felmonex/data)
+install(DIRECTORY data/ DESTINATION share/felmonex/data PATTERN ".gitkeep" EXCLUDE)

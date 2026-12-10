@@ -1,587 +1,534 @@
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
 #include "felmonex/tools.h"
 #include "felmonex/core.h"
+#include "felmonex/governance.h"
 #include "cJSON.h"
 #include <ctype.h>
-#include <openssl/evp.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-
-static bool is_valid_scope_entry(const char *s) {
-    if (!s || !*s || strlen(s) > 253) return false;
-    for (const char *p = s; *p; p++) {
-        unsigned char c = (unsigned char)*p;
-        if (!isalnum(c) && c != '.' && c != '-' && c != '_' && c != '/' && c != '*' && c != ':') {
-            return false;
-        }
-    }
-    return true;
-}
-
-static int sha256_file_bytes(const void *data, size_t len, char *out_hex) {
-    unsigned char *md = calloc(32, 1);
-    if (!md) return -1;
-    unsigned int md_len = 0;
-    if (EVP_Digest(data, len, md, &md_len, EVP_sha256(), NULL) != 1 || md_len != 32) {
-        free(md);
-        return -1;
-    }
-    for (unsigned int i = 0; i < 32; i++) {
-        snprintf(out_hex + (i * 2), 3, "%02x", *(md + i));
-    }
-    *(out_hex + 64) = '\0';
-    free(md);
-    return 0;
-}
+#include <time.h>
 
 int fmx_tool_scope_guard(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
     (void)shm;
-    char *spath = calloc(1024, 1);
-    if (!spath) return -1;
-    if (!fmx_resolve_asset("data/scope.txt", spath, 1024)) {
-        snprintf(out_buf, out_len, "[SCOPE] Error: no se pudo resolver data/scope.txt (fail-closed)");
-        free(spath);
+    if (!out_buf || out_len == 0) return -1;
+    if (!args || !*args) {
+        snprintf(out_buf, out_len, "Uso: scope_guard <objetivo> [ruta_scope.txt]");
         return -1;
     }
-
-    if (args && strncmp(args, "add ", 4) == 0) {
-        const char *ent = args + 4;
-        while (*ent == ' ') ent++;
-        if (!is_valid_scope_entry(ent)) {
-            snprintf(out_buf, out_len, "[SCOPE] Error: formato invalido.");
-            free(spath);
-            return -1;
-        }
-        FILE *fp = fopen(spath, "a");
-        if (fp) {
-            fprintf(fp, "%s\n", ent);
-            fclose(fp);
-            snprintf(out_buf, out_len, "[SCOPE] Objetivo autorizado agregado (%s): %s", spath, ent);
-            free(spath);
-            return 0;
-        }
-    } else if (args && strncmp(args, "deny ", 5) == 0) {
-        const char *ent = args + 5;
-        while (*ent == ' ') ent++;
-        if (!is_valid_scope_entry(ent)) {
-            snprintf(out_buf, out_len, "[SCOPE] Error: formato de exclusion invalido.");
-            free(spath);
-            return -1;
-        }
-        FILE *fp = fopen(spath, "a");
-        if (fp) {
-            fprintf(fp, "!%s\n", ent);
-            fclose(fp);
-            snprintf(out_buf, out_len, "[SCOPE] Exclusion critica agregada (!%s) en %s", ent, spath);
-            free(spath);
-            return 0;
-        }
-    } else if (args && strcmp(args, "clear") == 0) {
-        FILE *fp = fopen(spath, "w");
-        if (fp) {
-            fprintf(fp, "# Fail-closed scope\n127.0.0.1\nlocalhost\n");
-            fclose(fp);
-            snprintf(out_buf, out_len, "[SCOPE] Alcance restablecido de forma segura (fail-closed: solo loopback).");
-            free(spath);
-            return 0;
-        }
+    char target[256] = {0};
+    char scope_path[512] = "data/scope.txt";
+    if (sscanf(args, "%255s %511s", target, scope_path) < 1) {
+        snprintf(out_buf, out_len, "Objetivo invalido");
+        return -1;
     }
-
-    FILE *fp = fopen(spath, "r");
-    if (!fp) { free(spath); return -1; }
-    size_t pos = (size_t)snprintf(out_buf, out_len,
-                                  "=== CONTROL DE ALCANCE AUTORIZADO (%s) ===\n"
-                                  "Comandos: 'scope_guard add <ip/cidr/dom>' | 'scope_guard deny <ip>' | 'scope_guard clear'\n\n",
-                                  spath);
-    char *line = calloc(256, 1);
-    if (line) {
-        while (fgets(line, 256, fp) && pos + 128 < out_len) {
-            pos += (size_t)snprintf(out_buf + pos, out_len - pos, "  %s", line);
-        }
-        free(line);
-    }
-    fclose(fp);
-    free(spath);
-    return 0;
-}
-
-int fmx_tool_voi_plan(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
-    (void)args;
-    fmx_shm_stats_t st;
-    fmx_cognitive_state_t cog;
-    memset(&st, 0, sizeof(st));
-    memset(&cog, 0, sizeof(cog));
-
-    bool ok_st  = (shm && fmx_shm_get_stats(shm, &st) == 0);
-    bool ok_cog = (shm && fmx_shm_get_cognitive_state(shm, &cog) == 0);
-
+    bool inside = fmx_scope_contains(scope_path, target);
     snprintf(out_buf, out_len,
-             "=== PLANIFICADOR TACTICO POR VALOR DE INFORMACION (VOI + NEURONAS) ===\n"
-             "Eventos Procesados: %llu | Hallazgos Unicos: %zu (Criticos=%zu, Altos=%zu)\n"
-             "Neuronas Activas:   %u/24 | Energia Sinaptica: %.3f | Ciclos Hebbianos: %llu\n"
-             "Vector Dominante:   %s | Indice de Amenaza: %.1f%% (Prob. Brecha: %.2f)\n"
-             "Siguiente Accion Optima: %s\n",
-             ok_st ? (unsigned long long)st.total_events : 0ULL,
-             ok_st ? st.unique_findings : 0U,
-             ok_st ? st.critical_count : 0U,
-             ok_st ? st.high_count : 0U,
-             ok_cog ? cog.active_neurons : 0U,
-             ok_cog ? (double)cog.synaptic_energy : 0.0,
-             ok_cog ? (unsigned long long)cog.hebbian_updates : 0ULL,
-             (ok_cog && cog.vector_label) ? cog.vector_label : "RECON_SURFACE",
-             ok_cog ? (double)cog.threat_score : 0.0,
-             ok_cog ? (double)cog.breach_probability : 0.0,
-             (ok_cog && cog.recommended_action) ? cog.recommended_action : "Iniciar con recon_full");
-
-    if (ok_cog) fmx_cognitive_state_free(&cog);
-    return 0;
+             "[SCOPE_GUARD] Objetivo: %s | Archivo: %s | Estado: %s",
+             target, scope_path, inside ? "AUTORIZADO (dentro de scope)" : "DENEGADO (fuera de scope)");
+    return inside ? 0 : 1;
 }
 
-int fmx_tool_team_sync(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
-    const char *home = getenv("HOME");
-    if (!home || !*home) home = "/tmp";
-    char *fpath = calloc(512, 1);
-    if (!fpath) return -1;
-    snprintf(fpath, 512, "%s/.felmonex/team_session.json", home);
-
-    if (args && strncmp(args, "import", 6) == 0) {
-        FILE *fp = fopen(fpath, "rb");
-        if (!fp) {
-            snprintf(out_buf, out_len, "[TEAM_SYNC] No existe sesion compartida en %s", fpath);
-            free(fpath);
-            return -1;
-        }
-        struct stat st;
-        if (fstat(fileno(fp), &st) != 0 || st.st_size <= 0 || st.st_size > 1048576L) {
-            fclose(fp); free(fpath); return -1;
-        }
-        size_t n = (size_t)st.st_size;
-        char *buf = calloc(n + 1, 1);
-        char *hex = calloc(65, 1);
-        if (!buf || !hex) { free(buf); free(hex); fclose(fp); free(fpath); return -1; }
-        size_t rd = fread(buf, 1, n, fp);
-        fclose(fp);
-        (void)sha256_file_bytes(buf, rd, hex);
-
-        cJSON *root = cJSON_Parse(buf);
-        int imported = 0;
-        if (root && shm) {
-            cJSON *arr = cJSON_GetObjectItemCaseSensitive(root, "findings");
-            cJSON *it = NULL;
-            cJSON_ArrayForEach(it, arr) {
-                cJSON *ag = cJSON_GetObjectItemCaseSensitive(it, "agent");
-                cJSON *tl = cJSON_GetObjectItemCaseSensitive(it, "tool");
-                cJSON *tg = cJSON_GetObjectItemCaseSensitive(it, "target");
-                cJSON *dt = cJSON_GetObjectItemCaseSensitive(it, "detail");
-                if (cJSON_IsString(dt)) {
-                    (void)fmx_shm_add_report_sev(shm,
-                                                 cJSON_IsString(ag) ? ag->valuestring : "team",
-                                                 cJSON_IsString(tl) ? tl->valuestring : "sync",
-                                                 cJSON_IsString(tg) ? tg->valuestring : "shared",
-                                                 dt->valuestring, FMX_RISK_MEDIUM);
-                    imported++;
-                }
-            }
-        }
-        cJSON_Delete(root);
-        snprintf(out_buf, out_len,
-                 "[TEAM_SYNC] Paquete de equipo importado (%d hallazgos fusionados en SHM)\n"
-                 "Integridad SHA-256: %s", imported, hex);
-        free(buf); free(hex); free(fpath);
+int fmx_tool_audit_summary(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
+    (void)args;
+    if (!out_buf || out_len == 0) return -1;
+    if (!shm || !shm->ctx) {
+        snprintf(out_buf, out_len, "[AUDIT_SUMMARY] SHM no inicializada.");
         return 0;
     }
-
-    cJSON *root = cJSON_CreateObject();
-    cJSON *arr  = cJSON_CreateArray();
-    size_t cnt = 0;
-    if (shm && shm->ctx) {
-        fmx_finding_t *items = calloc(128, sizeof(fmx_finding_t));
-        if (items) {
-            cnt = fmx_shm_query_findings(shm, NULL, FMX_RISK_LOW, items, 128);
-            for (size_t i = 0; i < cnt; i++) {
-                const fmx_finding_t *f = items + i;
-                cJSON *obj = cJSON_CreateObject();
-                cJSON_AddStringToObject(obj, "agent", f->worker_agent ? f->worker_agent : "");
-                cJSON_AddStringToObject(obj, "tool", f->tool ? f->tool : "");
-                cJSON_AddStringToObject(obj, "target", f->target ? f->target : "");
-                cJSON_AddStringToObject(obj, "detail", f->detail ? f->detail : "");
-                cJSON_AddNumberToObject(obj, "hits", (double)f->hit_count);
-                cJSON_AddItemToArray(arr, obj);
-            }
-            fmx_shm_free_findings(items, cnt);
-            free(items);
-        }
-    }
-    cJSON_AddItemToObject(root, "findings", arr);
-    char *json_str = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-
-    char *hex = calloc(65, 1);
-    if (json_str && hex) {
-        (void)sha256_file_bytes(json_str, strlen(json_str), hex);
-        FILE *fp = fopen(fpath, "w");
-        if (fp) { fputs(json_str, fp); fclose(fp); }
-        snprintf(out_buf, out_len,
-                 "[TEAM_SYNC] Paquete forense exportado (%zu hallazgos unicos)\n"
-                 "Archivo: %s\nSello SHA-256: %s", cnt, fpath, hex);
-    }
-    free(hex); free(json_str); free(fpath);
-    return 0;
-}
-int fmx_tool_export_report(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
-    const char *home = getenv("HOME");
-    if (!home || !*home) home = "/tmp";
-    char *rpath = calloc(512, 1);
-    if (!rpath) return -1;
-
-    if (args && *args) {
-        const char *p = args;
-        while (*p == ' ') p++;
-        if (*p && strstr(p, "..") == NULL) snprintf(rpath, 512, "%s", p);
-    }
-    if (*rpath == '\0') snprintf(rpath, 512, "%s/.felmonex/felmonex_audit_report.md", home);
-
-    FILE *fp = fopen(rpath, "w");
-    if (!fp) {
-        snprintf(out_buf, out_len, "[EXPORT_REPORT] Error: no se pudo escribir %s", rpath);
-        free(rpath);
+    fmx_shm_stats_t st;
+    memset(&st, 0, sizeof(st));
+    if (fmx_shm_get_stats(shm, &st) != 0) {
+        snprintf(out_buf, out_len, "[AUDIT_SUMMARY] Error leyendo estadisticas SHM.");
         return -1;
     }
+    fmx_finding_t *items = calloc(64, sizeof(fmx_finding_t));
+    size_t cnt = items ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 64) : 0;
 
-    fmx_shm_stats_t st;
-    fmx_cognitive_state_t cog;
-    memset(&st, 0, sizeof(st));
-    memset(&cog, 0, sizeof(cog));
-    bool ok_st  = (shm && fmx_shm_get_stats(shm, &st) == 0);
-    bool ok_cog = (shm && fmx_shm_get_cognitive_state(shm, &cog) == 0);
+    size_t off = (size_t)snprintf(out_buf, out_len,
+        "[AUDIT_SUMMARY] Eventos totales: %llu | Hallazgos unicos: %zu | Criticos: %zu | Altos: %zu\n",
+        (unsigned long long)st.total_events, st.unique_findings, st.critical_count, st.high_count);
 
-    fprintf(fp, "# Informe Ejecutivo de Auditoria Tecnica - felmonex v2.0\n\n");
-    fprintf(fp, "- **Hallazgos Unicos:** %zu (Criticos: %zu | Altos: %zu)\n",
-            ok_st ? st.unique_findings : 0U,
-            ok_st ? st.critical_count : 0U,
-            ok_st ? st.high_count : 0U);
-    fprintf(fp, "- **Nivel de Amenaza Neuronal:** %.1f%% (Vector: %s)\n",
-            ok_cog ? (double)cog.threat_score : 0.0,
-            (ok_cog && cog.vector_label) ? cog.vector_label : "N/D");
-    fprintf(fp, "- **Recomendacion Tactica:** %s\n\n## Evidencia Tecnica Detallada\n\n",
-            (ok_cog && cog.recommended_action) ? cog.recommended_action : "Mantener monitoreo continuo");
-
-    size_t cnt = 0;
-    if (shm && shm->ctx) {
-        fmx_finding_t *items = calloc(256, sizeof(fmx_finding_t));
-        if (items) {
-            cnt = fmx_shm_query_findings(shm, NULL, FMX_RISK_LOW, items, 256);
-            for (size_t i = 0; i < cnt; i++) {
-                const fmx_finding_t *f = items + i;
-                const char *sev = (f->severity == FMX_RISK_CRITICAL) ? "CRITICAL" :
-                                  ((f->severity == FMX_RISK_HIGH) ? "HIGH" :
-                                  ((f->severity == FMX_RISK_MEDIUM) ? "MEDIUM" : "LOW"));
-                fprintf(fp, "### %zu. [%s] %s (%s)\n- **Agente / Herramienta:** %s / %s\n- **Confirmaciones:** %u\n- **Detalle:** %s\n\n",
-                        i + 1U, sev, f->target ? f->target : "target",
-                        f->tool ? f->tool : "tool",
-                        f->worker_agent ? f->worker_agent : "core",
-                        f->tool ? f->tool : "tool",
-                        f->hit_count,
-                        f->detail ? f->detail : "");
-            }
-            fmx_shm_free_findings(items, cnt);
-            free(items);
-        }
+    for (size_t i = 0; i < cnt && off + 16 < out_len; i++) {
+        int w = snprintf(out_buf + off, out_len - off,
+            "  - [%s] (%s/%s) %s -> %s (x%u)\n",
+            fmx_risk_to_str(items[i].severity),
+            items[i].module_name ? items[i].module_name : "core",
+            items[i].tool ? items[i].tool : "tool",
+            items[i].target ? items[i].target : "",
+            items[i].detail ? items[i].detail : "",
+            items[i].hit_count);
+        if (w > 0) off += (size_t)w;
     }
-    fclose(fp);
-    if (ok_cog) fmx_cognitive_state_free(&cog);
+    if (items) {
+        fmx_shm_free_findings(items, cnt);
+        free(items);
+    }
+    return 0;
+}
 
-    snprintf(out_buf, out_len, "[EXPORT_REPORT] Informe Markdown generado con %zu hallazgos en:\n  %s", cnt, rpath);
-    free(rpath);
+int fmx_tool_export_report(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
+    if (!out_buf || out_len == 0) return -1;
+    const char *path = (args && *args) ? args : "/tmp/felmonex_report.json";
+    fmx_shm_stats_t st;
+    memset(&st, 0, sizeof(st));
+    if (shm && shm->ctx) (void)fmx_shm_get_stats(shm, &st);
+
+    fmx_finding_t *items = calloc(128, sizeof(fmx_finding_t));
+    size_t cnt = (shm && shm->ctx && items) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 128) : 0;
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "engine", "FELMONEX ISO C11 Determinista");
+    cJSON_AddNumberToObject(root, "generated_at", (double)time(NULL));
+    cJSON *jst = cJSON_AddObjectToObject(root, "stats");
+    cJSON_AddNumberToObject(jst, "total_events", (double)st.total_events);
+    cJSON_AddNumberToObject(jst, "unique_findings", (double)st.unique_findings);
+    cJSON_AddNumberToObject(jst, "critical", (double)st.critical_count);
+    cJSON_AddNumberToObject(jst, "high", (double)st.high_count);
+
+    cJSON *arr = cJSON_AddArrayToObject(root, "findings");
+    for (size_t i = 0; i < cnt; i++) {
+        cJSON *it = cJSON_CreateObject();
+        cJSON_AddStringToObject(it, "module", items[i].module_name ? items[i].module_name : "core");
+        cJSON_AddStringToObject(it, "tool", items[i].tool ? items[i].tool : "");
+        cJSON_AddStringToObject(it, "target", items[i].target ? items[i].target : "");
+        cJSON_AddStringToObject(it, "detail", items[i].detail ? items[i].detail : "");
+        cJSON_AddStringToObject(it, "severity", fmx_risk_to_str(items[i].severity));
+        cJSON_AddNumberToObject(it, "hit_count", (double)items[i].hit_count);
+        cJSON_AddItemToArray(arr, it);
+    }
+
+    char *json_txt = cJSON_Print(root);
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        free(json_txt);
+        cJSON_Delete(root);
+        if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+        snprintf(out_buf, out_len, "[EXPORT_REPORT] Error al abrir: %s", path);
+        return -1;
+    }
+    if (json_txt) { fputs(json_txt, f); free(json_txt); }
+    fclose(f);
+    cJSON_Delete(root);
+    if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+    snprintf(out_buf, out_len, "[EXPORT_REPORT] JSON exportado (%zu evidencias) en %s", cnt, path);
+    return 0;
+}
+
+int fmx_tool_export_md(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
+    if (!out_buf || out_len == 0) return -1;
+    const char *path = (args && *args) ? args : "/tmp/felmonex_report.md";
+    fmx_finding_t *items = calloc(128, sizeof(fmx_finding_t));
+    size_t cnt = (shm && shm->ctx && items) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 128) : 0;
+
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+        snprintf(out_buf, out_len, "[EXPORT_MD] Error al abrir: %s", path);
+        return -1;
+    }
+    fprintf(f, "# FELMONEX // INFORME EJECUTIVO DE AUDITORIA DE SEGURIDAD\n\n");
+    fprintf(f, "Motor: ISO C11 Determinista + Trazabilidad SHA-256 | Evidencias: %zu\n\n", cnt);
+    for (size_t i = 0; i < cnt; i++) {
+        fprintf(f, "### Evidencia #%zu — Modulo: %s | Objetivo: %s\n```\n%s\n```\n\n",
+                i + 1,
+                items[i].tool ? items[i].tool : "core",
+                items[i].target ? items[i].target : "localhost",
+                items[i].detail ? items[i].detail : "");
+    }
+    fclose(f);
+    if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+    snprintf(out_buf, out_len, "[EXPORT_MD] Markdown exportado en %s", path);
     return 0;
 }
 
 int fmx_tool_export_sarif(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
-    const char *home = getenv("HOME");
-    if (!home || !*home) home = "/tmp";
-    char *spath = calloc(512, 1);
-    if (!spath) return -1;
-
-    if (args && *args) {
-        const char *p = args;
-        while (*p == ' ') p++;
-        if (*p && strstr(p, "..") == NULL) snprintf(spath, 512, "%s", p);
-    }
-    if (*spath == '\0') snprintf(spath, 512, "%s/.felmonex/felmonex_results.sarif", home);
+    if (!out_buf || out_len == 0) return -1;
+    const char *path = (args && *args) ? args : "/tmp/felmonex_results.sarif";
+    fmx_finding_t *items = calloc(128, sizeof(fmx_finding_t));
+    size_t cnt = (shm && shm->ctx && items) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 128) : 0;
 
     cJSON *root = cJSON_CreateObject();
-    cJSON_AddStringToObject(root, "$schema", "https://schemastore.org");
     cJSON_AddStringToObject(root, "version", "2.1.0");
-
-    cJSON *runs = cJSON_CreateArray();
-    cJSON *run  = cJSON_CreateObject();
-    cJSON *tool = cJSON_CreateObject();
-    cJSON *drv  = cJSON_CreateObject();
-    cJSON_AddStringToObject(drv, "name", "felmonex");
-    cJSON_AddStringToObject(drv, "version", "2.0.0");
-    cJSON_AddItemToObject(tool, "driver", drv);
-    cJSON_AddItemToObject(run, "tool", tool);
-
-    cJSON *results = cJSON_CreateArray();
-    size_t cnt = 0;
-    if (shm && shm->ctx) {
-        fmx_finding_t *items = calloc(256, sizeof(fmx_finding_t));
-        if (items) {
-            cnt = fmx_shm_query_findings(shm, NULL, FMX_RISK_LOW, items, 256);
-            for (size_t i = 0; i < cnt; i++) {
-                const fmx_finding_t *f = items + i;
-                cJSON *res = cJSON_CreateObject();
-                cJSON_AddStringToObject(res, "ruleId", f->tool ? f->tool : "FMX-001");
-                const char *lvl = (f->severity >= FMX_RISK_HIGH) ? "error" :
-                                  ((f->severity == FMX_RISK_MEDIUM) ? "warning" : "note");
-                cJSON_AddStringToObject(res, "level", lvl);
-                cJSON *msg = cJSON_CreateObject();
-                cJSON_AddStringToObject(msg, "text", f->detail ? f->detail : "");
-                cJSON_AddItemToObject(res, "message", msg);
-                cJSON_AddItemToArray(results, res);
-            }
-            fmx_shm_free_findings(items, cnt);
-            free(items);
-        }
+    cJSON *runs = cJSON_AddArrayToObject(root, "runs");
+    cJSON *run = cJSON_CreateObject();
+    cJSON *tool = cJSON_AddObjectToObject(run, "tool");
+    cJSON *drv = cJSON_AddObjectToObject(tool, "driver");
+    cJSON_AddStringToObject(drv, "name", "FELMONEX C11");
+    cJSON *results = cJSON_AddArrayToObject(run, "results");
+    for (size_t i = 0; i < cnt; i++) {
+        cJSON *r = cJSON_CreateObject();
+        cJSON_AddStringToObject(r, "ruleId", items[i].tool ? items[i].tool : "FMX-001");
+        cJSON *msg = cJSON_AddObjectToObject(r, "message");
+        cJSON_AddStringToObject(msg, "text", items[i].detail ? items[i].detail : "");
+        cJSON_AddItemToArray(results, r);
     }
-    cJSON_AddItemToObject(run, "results", results);
     cJSON_AddItemToArray(runs, run);
-    cJSON_AddItemToObject(root, "runs", runs);
-
-    char *sarif_str = cJSON_Print(root);
+    char *txt = cJSON_Print(root);
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        free(txt); cJSON_Delete(root);
+        if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+        return -1;
+    }
+    if (txt) { fputs(txt, f); free(txt); }
+    fclose(f);
     cJSON_Delete(root);
-    if (!sarif_str) { free(spath); return -1; }
-
-    FILE *fp = fopen(spath, "w");
-    if (!fp) { free(sarif_str); free(spath); return -1; }
-    fputs(sarif_str, fp);
-    fclose(fp);
-    free(sarif_str);
-
-    snprintf(out_buf, out_len, "[EXPORT_SARIF] Reporte SARIF 2.1.0 exportado (%zu resultados) en:\n  %s", cnt, spath);
-    free(spath);
+    if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+    snprintf(out_buf, out_len, "[EXPORT_SARIF] SARIF 2.1.0 exportado en %s", path);
     return 0;
 }
 
-static int count_tag(const char *text, const char *tag) {
-    if (!text || !tag) return 0;
-    int c = 0;
-    const char *p = text;
-    size_t tlen = strlen(tag);
-    while ((p = strstr(p, tag)) != NULL) {
-        c++;
-        p += tlen;
+typedef struct {
+    char  *data;
+    size_t len;
+    size_t cap;
+} pdf_buf_t;
+
+static void pdf_append(pdf_buf_t *b, const char *fmt, ...) {
+    if (!b || !fmt) return;
+    va_list ap;
+    va_start(ap, fmt);
+    int need = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (need <= 0) return;
+    if (b->len + (size_t)need + 1 > b->cap) {
+        size_t ncap = (b->cap == 0) ? 16384 : b->cap * 2;
+        while (ncap < b->len + (size_t)need + 1) ncap *= 2;
+        char *nb = realloc(b->data, ncap);
+        if (!nb) return;
+        b->data = nb;
+        b->cap = ncap;
     }
-    return c;
+    va_start(ap, fmt);
+    vsnprintf(b->data + b->len, b->cap - b->len, fmt, ap);
+    va_end(ap);
+    b->len += (size_t)need;
 }
 
-static void html_escape_write(FILE *fp, const char *s) {
-    if (!fp || !s) return;
-    for (const char *p = s; *p; p++) {
-        char c = *p;
-        if (c == '&') fputs("&amp;", fp);
-        else if (c == '<') fputs("&lt;", fp);
-        else if (c == '>') fputs("&gt;", fp);
-        else if (c == '"') fputs("&quot;", fp);
-        else if (c == '\'') fputs("&#39;", fp);
-        else fputc(c, fp);
-    }
-}
-
-static int exec_silent_tool(char *const argv[]) {
-    pid_t pid = fork();
-    if (pid == 0) {
-        int dn = open("/dev/null", O_WRONLY);
-        if (dn >= 0) {
-            dup2(dn, STDOUT_FILENO);
-            dup2(dn, STDERR_FILENO);
-            close(dn);
+static void pdf_escape_txt(const char *src, char *dst, size_t max_dst) {
+    size_t j = 0;
+    if (!dst || max_dst == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    for (size_t i = 0; src[i] != '\0' && j + 4 < max_dst; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '(' || c == ')' || c == '\\') {
+            dst[j++] = '\\';
+            dst[j++] = (char)c;
+        } else if (c >= 32 && c <= 126) {
+            dst[j++] = (char)c;
+        } else if (c >= 128) {
+            dst[j++] = ' ';
         }
-        execvp(*argv, argv);
-        _exit(127);
     }
-    if (pid < 0) return -1;
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+    dst[j] = '\0';
 }
 
+static void pdf_rect(pdf_buf_t *b, float x, float y, float w, float h,
+                     float r, float g, float bl, bool fill) {
+    pdf_append(b, "%.3f %.3f %.3f %s %.1f %.1f %.1f %.1f re %s\n",
+               r, g, bl, fill ? "rg" : "RG", x, y, w, h, fill ? "f" : "S");
+}
 
-static void write_topology_svg(FILE *fp, const fmx_finding_t *findings, size_t count) {
-    char *ips = calloc(16, 32), *os_lbl = calloc(16, 24); int nn = 0;
-    if (!ips || !os_lbl) { free(ips); free(os_lbl); return; }
-    for (size_t i = 0; i < count && nn < 16; i++) {
-        if (strcmp((findings + i)->tool, "net_discover") != 0) continue;
-        const char *p = (findings + i)->detail;
-        while ((p = strstr(p, "IP: ")) != NULL && nn < 16) {
-            p += 4; size_t l = strcspn(p, " |\r\n");
-            if (l >= 7 && l < 31) {
-                char tip[32] = {0}; memcpy(tip, p, l); int dup = 0;
-                for (int k = 0; k < nn; k++) if (strcmp(ips + k * 32, tip) == 0) dup = 1;
-                if (!dup) {
-                    memcpy(ips + nn * 32, tip, l + 1);
-                    const char *le = strchr(p, '\n'); size_t sp = le ? (size_t)(le - p) : strlen(p); if (sp > 160) sp = 160;
-                    char seg[164] = {0}; memcpy(seg, p, sp);
-                    snprintf(os_lbl + nn * 24, 24, "%s", strstr(seg, "Windows") ? "Windows" : (strstr(seg, "silencioso") ? "Silencioso" : (strstr(seg, "LAA") ? "Movil/LAA" : "Linux/IoT")));
-                    nn++;
-                }
+static void pdf_text(pdf_buf_t *b, const char *font, float sz,
+                     float x, float y, float r, float g, float bl, const char *txt) {
+    char esc[512];
+    pdf_escape_txt(txt, esc, sizeof(esc));
+    pdf_append(b, "BT /%s %.1f Tf %.3f %.3f %.3f rg 1 0 0 1 %.1f %.1f Tm (%s) Tj ET\n",
+               font, sz, r, g, bl, x, y, esc);
+}
+
+static void pdf_line(pdf_buf_t *b, float x1, float y1, float x2, float y2,
+                     float w, float r, float g, float bl) {
+    pdf_append(b, "%.2f w %.3f %.3f %.3f RG %.1f %.1f m %.1f %.1f l S\n",
+               w, r, g, bl, x1, y1, x2, y2);
+}
+
+static size_t extract_lan_ips(const fmx_finding_t *items, size_t cnt, char ips[][32], size_t max_ips) {
+    size_t found = 0;
+    for (size_t i = 0; i < cnt && found < max_ips; i++) {
+        const char *d = items[i].detail;
+        if (!d) continue;
+        const char *p = d;
+        while ((p = strstr(p, "IP:")) != NULL && found < max_ips) {
+            p += 3;
+            while (*p == ' ') p++;
+            char tmp[32] = {0};
+            size_t k = 0;
+            while ((isdigit((unsigned char)*p) || *p == '.') && k + 1 < sizeof(tmp)) {
+                tmp[k++] = *p++;
             }
-            p += l;
+            if (k >= 7) {
+                bool dup = false;
+                for (size_t j = 0; j < found; j++) {
+                    if (strcmp(ips[j], tmp) == 0) dup = true;
+                }
+                if (!dup) snprintf(ips[found++], 32, "%s", tmp);
+            }
         }
     }
-    if (nn == 0) { free(ips); free(os_lbl); return; }
-    fprintf(fp, "<h2>2. Mapa Vectorial de Topologia LAN</h2><div class='card' style='text-align:center;background:#0f172a;padding:12px'><svg viewBox='0 0 680 250' width='100%%' height='220' xmlns='http://w3.org'><rect width='680' height='250' rx='8' fill='#0f172a'/><circle cx='340' cy='125' r='32' fill='#0284c7' stroke='#38bdf8' stroke-width='2'/><text x='340' y='122' fill='#fff' font-size='9.5' font-weight='bold' text-anchor='middle'>FELMONEX</text><text x='340' y='134' fill='#e0f2fe' font-size='7.5' text-anchor='middle'>SENSOR LAN</text>");
-    const int dx[] = {-210,210,-210,210,-110,110,-110,110,-270,270,-270,270,-55,55,-55,55};
-    const int dy[] = {-70,-70,70,70,-90,-90,90,90,-22,-22,22,22,-100,-100,100,100};
-    for (int i = 0; i < nn; i++) {
-        int cx = 340 + *(dx + i), cy = 125 + *(dy + i);
-        const char *ol = os_lbl + i * 24;
-        const char *c = strcmp(ol, "Windows") == 0 ? "#f59e0b" : (strcmp(ol, "Silencioso") == 0 ? "#64748b" : "#10b981");
-        fprintf(fp, "<line x1='340' y1='125' x2='%d' y2='%d' stroke='#334155' stroke-width='1.5' stroke-dasharray='4,3'/><rect x='%d' y='%d' width='114' height='34' rx='6' fill='#1e293b' stroke='%s' stroke-width='1.5'/><text x='%d' y='%d' fill='#f8fafc' font-size='9' font-weight='bold' text-anchor='middle'>%s</text><text x='%d' y='%d' fill='%s' font-size='7.5' text-anchor='middle'>%s</text>", cx, cy, cx - 57, cy - 17, c, cx, cy - 2, ips + i * 32, cx, cy + 9, c, ol);
+    return found;
+}
+
+static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t *st, size_t cnt) {
+    /* Banner azul marino (#0A2540) */
+    pdf_rect(p1, 36.0f, 742.0f, 523.0f, 62.0f, 0.039f, 0.145f, 0.251f, true);
+    pdf_rect(p1, 36.0f, 742.0f, 523.0f, 3.0f, 0.220f, 0.741f, 0.973f, true);
+    pdf_text(p1, "F2", 14.0f, 50.0f, 780.0f, 1.0f, 1.0f, 1.0f,
+             "FELMONEX // INFORME EJECUTIVO DE AUDITORIA DE SEGURIDAD");
+
+    time_t now = time(NULL);
+    struct tm tm_now;
+    localtime_r(&now, &tm_now);
+    const char *user = getenv("USER");
+    char sub[256];
+    snprintf(sub, sizeof(sub),
+             "Fecha de Emision: %04d-%02d-%02d %02d:%02d:%02d | Analista: %s | Motor: ISO C11 Determinista + Trazabilidad SHA-256",
+             tm_now.tm_year + 1900, tm_now.tm_mon + 1, tm_now.tm_mday,
+             tm_now.tm_hour, tm_now.tm_min, tm_now.tm_sec,
+             (user && *user) ? user : "operator");
+    pdf_text(p1, "F1", 8.0f, 50.0f, 758.0f, 0.796f, 0.835f, 0.882f, sub);
+
+    /* Calculo de Riesgo Global */
+    size_t score = st->critical_count * 25 + st->high_count * 12;
+    if (score > 100) score = 100;
+    const char *lbl = (score >= 70) ? "CRITICO" : (score >= 30 ? "MODERADO" : "BAJO / CONTROLADO");
+
+    /* 5 Tarjetas KPI horizontales */
+    pdf_rect(p1, 36.0f, 678.0f, 155.0f, 52.0f, 0.118f, 0.161f, 0.231f, true);
+    pdf_text(p1, "F2", 8.0f, 44.0f, 716.0f, 0.580f, 0.639f, 0.722f, "RIESGO GLOBAL");
+    char k_risk[64];
+    snprintf(k_risk, sizeof(k_risk), "%zu/100 (%s)", score, lbl);
+    pdf_text(p1, "F2", 9.5f, 44.0f, 694.0f, 1.0f, 1.0f, 1.0f, k_risk);
+
+    pdf_rect(p1, 198.0f, 678.0f, 84.0f, 52.0f, 0.725f, 0.110f, 0.110f, true);
+    pdf_text(p1, "F2", 8.0f, 206.0f, 716.0f, 1.0f, 1.0f, 1.0f, "CRITICOS");
+    char k_crit[32]; snprintf(k_crit, sizeof(k_crit), "%zu", st->critical_count);
+    pdf_text(p1, "F2", 14.0f, 232.0f, 692.0f, 1.0f, 1.0f, 1.0f, k_crit);
+
+    pdf_rect(p1, 289.0f, 678.0f, 84.0f, 52.0f, 0.761f, 0.255f, 0.047f, true);
+    pdf_text(p1, "F2", 8.0f, 304.0f, 716.0f, 1.0f, 1.0f, 1.0f, "ALTOS");
+    char k_high[32]; snprintf(k_high, sizeof(k_high), "%zu", st->high_count);
+    pdf_text(p1, "F2", 14.0f, 323.0f, 692.0f, 1.0f, 1.0f, 1.0f, k_high);
+
+    pdf_rect(p1, 380.0f, 678.0f, 84.0f, 52.0f, 0.706f, 0.325f, 0.035f, true);
+    pdf_text(p1, "F2", 8.0f, 393.0f, 716.0f, 1.0f, 1.0f, 1.0f, "MEDIOS");
+    pdf_text(p1, "F2", 14.0f, 414.0f, 692.0f, 1.0f, 1.0f, 1.0f, "0");
+
+    pdf_rect(p1, 471.0f, 678.0f, 88.0f, 52.0f, 0.114f, 0.306f, 0.847f, true);
+    pdf_text(p1, "F2", 8.0f, 482.0f, 716.0f, 1.0f, 1.0f, 1.0f, "EVIDENCIAS");
+    char k_ev[32]; snprintf(k_ev, sizeof(k_ev), "%zu", cnt);
+    pdf_text(p1, "F2", 14.0f, 507.0f, 692.0f, 1.0f, 1.0f, 1.0f, k_ev);
+}
+
+static void draw_remediation_matrix(pdf_buf_t *p1) {
+    pdf_rect(p1, 36.0f, 650.0f, 4.0f, 14.0f, 0.008f, 0.518f, 0.780f, true);
+    pdf_text(p1, "F2", 11.0f, 46.0f, 653.0f, 0.059f, 0.090f, 0.165f,
+             "1. Matriz Ejecutiva de Remediacion Priorizada");
+
+    /* Cabecera tabla */
+    pdf_rect(p1, 36.0f, 626.0f, 523.0f, 18.0f, 0.945f, 0.961f, 0.976f, true);
+    pdf_text(p1, "F2", 7.5f, 42.0f,  632.0f, 0.200f, 0.255f, 0.333f, "Prioridad");
+    pdf_text(p1, "F2", 7.5f, 102.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Plazo");
+    pdf_text(p1, "F2", 7.5f, 168.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Categoria de Hallazgo");
+    pdf_text(p1, "F2", 7.5f, 338.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Accion Correctiva Recomendada");
+
+    /* P1 */
+    pdf_rect(p1, 36.0f, 594.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
+    pdf_text(p1, "F2", 7.5f, 42.0f,  612.0f, 0.725f, 0.110f, 0.110f, "P1 - Critica");
+    pdf_text(p1, "F1", 7.2f, 102.0f, 612.0f, 0.200f, 0.255f, 0.333f, "Inmediato (24-48h)");
+    pdf_text(p1, "F1", 7.2f, 168.0f, 614.0f, 0.118f, 0.161f, 0.231f, "Servicios sin Auth, Archivos (.env/.git)");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 614.0f, 0.200f, 0.255f, 0.333f, "Bloquear puertos internos con firewall y");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 603.0f, 0.200f, 0.255f, 0.333f, "rotar secretos expuestos hacia TLS/SSH.");
+
+    /* P2 */
+    pdf_rect(p1, 36.0f, 562.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
+    pdf_text(p1, "F2", 7.5f, 42.0f,  580.0f, 0.761f, 0.255f, 0.047f, "P2 - Alta");
+    pdf_text(p1, "F1", 7.2f, 102.0f, 580.0f, 0.200f, 0.255f, 0.333f, "Corto Plazo (7d)");
+    pdf_text(p1, "F1", 7.2f, 168.0f, 582.0f, 0.118f, 0.161f, 0.231f, "Certificados TLS, Metodos HTTP, SUID");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 582.0f, 0.200f, 0.255f, 0.333f, "Renovar certificados TLS, deshabilitar");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 571.0f, 0.200f, 0.255f, 0.333f, "PUT/DELETE/TRACE y auditar SUID/SGID.");
+
+    /* P3 */
+    pdf_rect(p1, 36.0f, 530.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
+    pdf_text(p1, "F2", 7.5f, 42.0f,  548.0f, 0.706f, 0.325f, 0.035f, "P3 - Media");
+    pdf_text(p1, "F1", 7.2f, 102.0f, 548.0f, 0.200f, 0.255f, 0.333f, "Mediano Plazo (30d)");
+    pdf_text(p1, "F1", 7.2f, 168.0f, 550.0f, 0.118f, 0.161f, 0.231f, "Cabeceras CSP/HSTS, SPF/DMARC, CIS");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 550.0f, 0.200f, 0.255f, 0.333f, "Aplicar HSTS/CSP estricto, DMARC reject y");
+    pdf_text(p1, "F1", 7.0f, 338.0f, 539.0f, 0.200f, 0.255f, 0.333f, "endurecimiento sysctl segun CIS Benchmark.");
+}
+
+static void draw_lan_topology_map(pdf_buf_t *p1, const fmx_finding_t *items, size_t cnt) {
+    pdf_rect(p1, 36.0f, 504.0f, 4.0f, 14.0f, 0.008f, 0.518f, 0.780f, true);
+    pdf_text(p1, "F2", 11.0f, 46.0f, 507.0f, 0.059f, 0.090f, 0.165f,
+             "2. Mapa Vectorial de Topologia LAN");
+
+    /* Lienzo oscuro (#0F172A) */
+    pdf_rect(p1, 36.0f, 376.0f, 523.0f, 120.0f, 0.059f, 0.090f, 0.165f, true);
+
+    char ips[4][32];
+    size_t n_ips = extract_lan_ips(items, cnt, ips, 4);
+    if (n_ips == 0) {
+        snprintf(ips[0], 32, "127.0.0.1");
+        n_ips = 1;
     }
-    fprintf(fp, "</svg></div>");
-    free(ips); free(os_lbl);
+
+    float cx = 297.5f, cy = 436.0f;
+    float nx[4] = { 130.0f, 465.0f, 130.0f, 465.0f };
+    float ny[4] = { 468.0f, 468.0f, 404.0f, 404.0f };
+
+    for (size_t i = 0; i < n_ips; i++) {
+        pdf_line(p1, cx, cy, nx[i], ny[i], 1.2f, 0.220f, 0.741f, 0.973f);
+        pdf_rect(p1, nx[i] - 54.0f, ny[i] - 14.0f, 108.0f, 28.0f, 0.118f, 0.161f, 0.231f, true);
+        pdf_rect(p1, nx[i] - 54.0f, ny[i] - 14.0f, 108.0f, 28.0f, 0.220f, 0.741f, 0.973f, false);
+        pdf_text(p1, "F2", 7.5f, nx[i] - 32.0f, ny[i] + 2.0f, 0.945f, 0.961f, 0.976f, ips[i]);
+        pdf_text(p1, "F1", 6.5f, nx[i] - 28.0f, ny[i] - 8.0f, 0.580f, 0.639f, 0.722f, "Nodo Detectado");
+    }
+
+    /* Nodo central FELMONEX SENSOR LAN */
+    pdf_rect(p1, cx - 48.0f, cy - 18.0f, 96.0f, 36.0f, 0.008f, 0.518f, 0.780f, true);
+    pdf_text(p1, "F2", 8.0f, cx - 26.0f, cy + 3.0f, 1.0f, 1.0f, 1.0f, "FELMONEX");
+    pdf_text(p1, "F1", 6.8f, cx - 28.0f, cy - 8.0f, 0.878f, 0.949f, 0.996f, "SENSOR LAN");
 }
 
 int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
-    char *req_pdf = calloc(640, 1);
-    if (req_pdf && args && *args && strstr(args, "..") == NULL) { const char *ap = args; while (*ap == ' ') ap++; if (*ap) snprintf(req_pdf, 640, "%s", ap); }
     if (!out_buf || out_len == 0) return -1;
+    const char *path = (args && *args) ? args : "/tmp/felmonex_executive_report.pdf";
 
-    const char *home = getenv("USERPROFILE");
-    if (!home) home = getenv("HOME");
-    if (!home) home = "/tmp";
+    fmx_shm_stats_t st;
+    memset(&st, 0, sizeof(st));
+    if (shm && shm->ctx) (void)fmx_shm_get_stats(shm, &st);
 
-    char *desk_dir = calloc(512, 1);
-    char *html_path = calloc(640, 1);
-    char *pdf_path = calloc(640, 1);
-    if (!desk_dir || !html_path || !pdf_path) {
-        free(desk_dir); free(html_path); free(pdf_path);
+    fmx_finding_t *items = calloc(64, sizeof(fmx_finding_t));
+    size_t cnt = (shm && shm->ctx && items) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 64) : 0;
+
+    pdf_buf_t pages[8];
+    memset(pages, 0, sizeof(pages));
+    size_t cur_page = 0;
+
+    draw_executive_header_and_kpis(&pages[0], &st, cnt);
+    draw_remediation_matrix(&pages[0]);
+    draw_lan_topology_map(&pages[0], items, cnt);
+
+    /* Seccion 3: Evidencia Tecnica Consolidada por Modulo */
+    pdf_rect(&pages[0], 36.0f, 350.0f, 4.0f, 14.0f, 0.008f, 0.518f, 0.780f, true);
+    pdf_text(&pages[0], "F2", 11.0f, 46.0f, 353.0f, 0.059f, 0.090f, 0.165f,
+             "3. Evidencia Tecnica Consolidada por Modulo");
+
+    float y = 330.0f;
+    for (size_t i = 0; i < cnt; i++) {
+        if (y < 95.0f && cur_page + 1 < 8) {
+            cur_page++;
+            y = 775.0f;
+        }
+        /* Barra azul claro de cabecera de evidencia */
+        pdf_rect(&pages[cur_page], 36.0f, y - 4.0f, 523.0f, 18.0f, 0.878f, 0.949f, 0.996f, true);
+        pdf_rect(&pages[cur_page], 36.0f, y - 4.0f, 3.0f, 18.0f, 0.008f, 0.518f, 0.780f, true);
+        char ehdr[256];
+        snprintf(ehdr, sizeof(ehdr), "Evidencia #%zu -- Modulo: %s | Objetivo: %s",
+                 i + 1,
+                 items[i].tool ? items[i].tool : "core",
+                 items[i].target ? items[i].target : "localhost");
+        pdf_text(&pages[cur_page], "F2", 8.5f, 45.0f, y + 1.0f, 0.039f, 0.145f, 0.251f, ehdr);
+        y -= 18.0f;
+
+        /* Bloque oscuro con texto monoespaciado Courier */
+        const char *det = items[i].detail ? items[i].detail : "";
+        const char *line_start = det;
+        while (*line_start) {
+            const char *nl = strchr(line_start, '\n');
+            size_t llen = nl ? (size_t)(nl - line_start) : strlen(line_start);
+            size_t pos = 0;
+            do {
+                if (y < 60.0f && cur_page + 1 < 8) {
+                    cur_page++;
+                    y = 785.0f;
+                }
+                size_t chunk = (llen - pos > 92) ? 92 : (llen - pos);
+                char seg[128] = {0};
+                if (chunk > 0) memcpy(seg, line_start + pos, chunk);
+                pdf_rect(&pages[cur_page], 36.0f, y - 3.0f, 523.0f, 12.0f, 0.059f, 0.090f, 0.165f, true);
+                pdf_text(&pages[cur_page], "F3", 7.2f, 44.0f, y, 0.886f, 0.910f, 0.941f, seg);
+                y -= 12.0f;
+                pos += chunk;
+            } while (pos < llen);
+            if (!nl) break;
+            line_start = nl + 1;
+        }
+        y -= 10.0f;
+    }
+
+    size_t total_pages = cur_page + 1;
+    for (size_t p = 0; p < total_pages; p++) {
+        char footer[180];
+        snprintf(footer, sizeof(footer),
+                 "Generado por Felmonex C11 // Trazabilidad verificada en ~/.felmonex/audit_trail.log   [Pagina %zu de %zu]",
+                 p + 1, total_pages);
+        pdf_line(&pages[p], 36.0f, 40.0f, 559.0f, 40.0f, 0.5f, 0.796f, 0.835f, 0.882f);
+        pdf_text(&pages[p], "F1", 7.0f, 36.0f, 28.0f, 0.392f, 0.455f, 0.545f, footer);
+    }
+
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        for (size_t p = 0; p < total_pages; p++) free(pages[p].data);
+        if (items) { fmx_shm_free_findings(items, cnt); free(items); }
+        snprintf(out_buf, out_len, "[EXPORT_PDF] Error al crear archivo: %s", path);
         return -1;
     }
 
-    struct stat st;
-    snprintf(desk_dir, 512, "%s/Escritorio", home);
-    if (stat(desk_dir, &st) != 0) {
-        snprintf(desk_dir, 512, "%s/Desktop", home);
-        if (stat(desk_dir, &st) != 0) snprintf(desk_dir, 512, "%s", home);
+    /* Ensamblado binario PDF 1.4 con tabla xref exacta */
+    long offsets[32];
+    int obj_id = 1;
+    fprintf(f, "%%PDF-1.4\n%%\xE2\xE3\xCF\xD3\n");
+
+    offsets[obj_id] = ftell(f);
+    fprintf(f, "%d 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", obj_id++);
+
+    offsets[obj_id] = ftell(f);
+    fprintf(f, "%d 0 obj\n<< /Type /Pages /Kids [", obj_id++);
+    for (size_t p = 0; p < total_pages; p++) {
+        fprintf(f, " %d 0 R", (int)(6 + p * 2));
+    }
+    fprintf(f, " ] /Count %zu >>\nendobj\n", total_pages);
+
+    offsets[obj_id] = ftell(f);
+    fprintf(f, "%d 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n", obj_id++);
+
+    offsets[obj_id] = ftell(f);
+    fprintf(f, "%d 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n", obj_id++);
+
+    offsets[obj_id] = ftell(f);
+    fprintf(f, "%d 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n", obj_id++);
+
+    for (size_t p = 0; p < total_pages; p++) {
+        int page_obj = obj_id++;
+        int cont_obj = obj_id++;
+        offsets[page_obj] = ftell(f);
+        fprintf(f, "%d 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                   "/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> "
+                   "/Contents %d 0 R >>\nendobj\n", page_obj, cont_obj);
+
+        offsets[cont_obj] = ftell(f);
+        size_t slen = pages[p].data ? pages[p].len : 0;
+        fprintf(f, "%d 0 obj\n<< /Length %zu >>\nstream\n", cont_obj, slen);
+        if (slen > 0) fwrite(pages[p].data, 1, slen, f);
+        fprintf(f, "\nendstream\nendobj\n");
+        free(pages[p].data);
     }
 
-    time_t now = time(NULL);
-    struct tm tm_info;
-    localtime_r(&now, &tm_info);
-    char *date_str = calloc(64, 1);
-    if (date_str) strftime(date_str, 64, "%Y-%m-%d %H:%M:%S", &tm_info);
-
-    const char *tdir = getenv("TEMP");
-    if (!tdir) tdir = "/tmp";
-    snprintf(html_path, 640, "%s/Reporte_Ejecutivo_Felmonex_%ld.html", tdir, (long)now);
-    snprintf(pdf_path, 640, "%s/Reporte_Ejecutivo_Felmonex_%ld.pdf", desk_dir, (long)now);
-    if (req_pdf && *req_pdf) snprintf(pdf_path, 640, "%s", req_pdf);
-
-    fmx_finding_t *findings = calloc(64, sizeof(fmx_finding_t));
-    size_t count = (shm && findings) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_LOW, findings, 64) : 0;
-
-    int crit = 0, high = 0, med = 0, info = 0;
-    for (size_t i = 0; i < count; i++) {
-        crit += count_tag((findings + i)->detail, "[CRITICO");
-        high += count_tag((findings + i)->detail, "[ALTO");
-        med  += count_tag((findings + i)->detail, "[MEDIO");
-        info += count_tag((findings + i)->detail, "[INFO");
+    long xref_pos = ftell(f);
+    fprintf(f, "xref\n0 %d\n0000000000 65535 f \n", obj_id);
+    for (int i = 1; i < obj_id; i++) {
+        fprintf(f, "%010ld 00000 n \n", offsets[i]);
     }
+    fprintf(f, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", obj_id, xref_pos);
+    fclose(f);
 
-    int risk_score = crit * 25 + high * 12 + med * 5 + info * 1;
-    if (risk_score > 100) risk_score = 100;
-    const char *risk_level = (risk_score >= 70) ? "CRITICO" :
-                             (risk_score >= 40) ? "ALTO" :
-                             (risk_score >= 15) ? "MODERADO" : "BAJO / CONTROLADO";
-
-    FILE *fp = fopen(html_path, "w");
-    if (!fp) {
-    fmx_shm_free_findings(findings, count);
-    free(req_pdf);
-        free(findings); free(desk_dir); free(html_path); free(pdf_path); free(date_str);
-        snprintf(out_buf, out_len, "{\"error\":\"No se pudo generar plantilla ejecutiva\"}");
-        return -1;
+    if (items) {
+        fmx_shm_free_findings(items, cnt);
+        free(items);
     }
-
-    const char *user = getenv("USER");
-    const char *main_tgt = (count > 0 && (findings + 0)->target) ? (findings + 0)->target : "Localhost";
-    int miss_hsts = 0, miss_csp = 0, miss_xfo = 0, miss_cookie = 0, warn_tls = 0, open_ports = 0;
-    for (size_t i = 0; i < count; i++) {
-        const char *d = (findings + i)->detail ? (findings + i)->detail : "";
-        if (strstr(d, "Strict-Transport-Security") && strstr(d, "Ausente")) miss_hsts = 1;
-        if (strstr(d, "Content-Security-Policy") && (strstr(d, "Ausente") || strstr(d, "unsafe-"))) miss_csp = 1;
-        if (strstr(d, "X-Frame-Options") && strstr(d, "Ausente")) miss_xfo = 1;
-        if (strstr(d, "HttpOnly=[MEDIO]") || strstr(d, "Secure=[MEDIO]")) miss_cookie = 1;
-        if (strstr(d, "Certificado autofirmado") || strstr(d, "sin TLS")) warn_tls = 1;
-        if (strstr(d, "OPEN") || strstr(d, "abierto")) open_ports = 1;
-    }
-    fprintf(fp, "<!DOCTYPE html><html lang='es'><head><meta charset='UTF-8'><style>body{font-family:Arial,sans-serif;color:#1e293b;margin:24px;font-size:11px}tr{page-break-inside:avoid}pre{white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:10px;margin:0}</style></head><body>");
-    fprintf(fp, "<table width='100%%' bgcolor='#0f172a' cellpadding='16' cellspacing='0'><tr><td><font color='#38bdf8' size='5'><b>FELMONEX // INFORME EJECUTIVO DE AUDITORIA DE SEGURIDAD</b></font><br><font color='#cbd5e1' size='2'>Objetivo: %s | Fecha: %s | Analista: %s | Cadena SHA-256 Verificada</font></td></tr><tr><td bgcolor='#0284c7' height='4'></td></tr></table><br>", main_tgt, date_str ? date_str : "N/D", user ? user : "Operador");
-    fprintf(fp, "<table width='100%%' cellspacing='6' cellpadding='10'><tr>");
-    fprintf(fp, "<td width='20%%' bgcolor='#1e293b' align='center'><font color='#94a3b8' size='1'><b>RIESGO GLOBAL</b></font><br><font color='#ffffff' size='4'><b>%d/100</b></font><br><font color='#38bdf8' size='1'><b>%s</b></font></td>", risk_score, risk_level);
-    fprintf(fp, "<td width='20%%' bgcolor='#dc2626' align='center'><font color='#fee2e2' size='1'><b>CRITICOS</b></font><br><font color='#ffffff' size='4'><b>%d</b></font></td>", crit);
-    fprintf(fp, "<td width='20%%' bgcolor='#ea580c' align='center'><font color='#ffedd5' size='1'><b>ALTOS</b></font><br><font color='#ffffff' size='4'><b>%d</b></font></td>", high);
-    fprintf(fp, "<td width='20%%' bgcolor='#ca8a04' align='center'><font color='#fef9c3' size='1'><b>MEDIOS</b></font><br><font color='#ffffff' size='4'><b>%d</b></font></td>", med);
-    fprintf(fp, "<td width='20%%' bgcolor='#0284c7' align='center'><font color='#e0f2fe' size='1'><b>MODULOS</b></font><br><font color='#ffffff' size='4'><b>%zu</b></font></td></tr></table>", count);
-    fprintf(fp, "<h3>1. Diagnostico y Plan de Remediacion Tecnica</h3><table width='100%%' border='1' bordercolor='#cbd5e1' cellpadding='8' cellspacing='0'><tr bgcolor='#0284c7'><th width='14%%'><font color='#ffffff'>Prioridad</font></th><th width='28%%'><font color='#ffffff'>Hallazgo Detectado</font></th><th width='58%%'><font color='#ffffff'>Solucion Tecnica Recomendada</font></th></tr>");
-    if (warn_tls) fprintf(fp, "<tr><td bgcolor='#fee2e2'><b>P1 - Alta</b></td><td>Cifrado TLS/SSL debil o ausente</td><td>Habilitar HTTPS obligatorio con TLS 1.2/1.3 y certificado valido (Let's Encrypt / CA corporativa), redirigiendo todo el trafico HTTP (puerto 80) a HTTPS (443).</td></tr>");
-    if (miss_hsts) fprintf(fp, "<tr><td bgcolor='#fef3c7'><b>P2 - Media</b></td><td>Cabecera HSTS ausente</td><td>Agregar en el servidor web: <code>Strict-Transport-Security: max-age=31536000; includeSubDomains</code> para impedir ataques de degradacion SSL.</td></tr>");
-    if (miss_csp) fprintf(fp, "<tr><td bgcolor='#fef3c7'><b>P2 - Media</b></td><td>Content-Security-Policy ausente o laxa</td><td>Configurar cabecera <code>Content-Security-Policy: default-src 'self'; object-src 'none'</code> para mitigar inyeccion de scripts (XSS).</td></tr>");
-    if (miss_xfo) fprintf(fp, "<tr><td bgcolor='#fef3c7'><b>P2 - Media</b></td><td>Proteccion anti-Clickjacking ausente</td><td>Agregar cabeceras <code>X-Frame-Options: DENY</code> y <code>X-Content-Type-Options: nosniff</code> en la configuracion HTTP.</td></tr>");
-    if (miss_cookie) fprintf(fp, "<tr><td bgcolor='#fef3c7'><b>P2 - Media</b></td><td>Cookies sin banderas Secure/HttpOnly</td><td>Emitir todas las cookies de sesion con atributos <code>Secure; HttpOnly; SameSite=Strict</code> para evitar robo de sesion via JavaScript.</td></tr>");
-    if (open_ports) fprintf(fp, "<tr><td bgcolor='#e0f2fe'><b>P3 - Control</b></td><td>Superficie de puertos TCP expuestos</td><td>Restringir mediante firewall (UFW/iptables/Security Groups) los puertos administrativos no publicos y mantener actualizados los demonios expuestos.</td></tr>");
-    fprintf(fp, "<tr><td bgcolor='#f1f5f9'><b>Continuo</b></td><td>Higiene DNS, Correo y Auditoria</td><td>Verificar registros DNS SPF (<code>v=spf1</code>) y DMARC (<code>p=quarantine</code>) y ejecutar auditorias periodicas tras cada despliegue.</td></tr></table>");
-    write_topology_svg(fp, findings, count);
-    fprintf(fp, "<h3>2. Evidencia Tecnica Consolidada por Modulo (%zu ejecutados)</h3>", count);
-    if (count == 0) {
-        fprintf(fp, "<table width='100%%' bgcolor='#f8fafc' cellpadding='10' border='1' bordercolor='#cbd5e1'><tr><td>No se registraron evidencias en la sesion actual.</td></tr></table>");
-    } else {
-        for (size_t i = 0; i < count; i++) {
-            fprintf(fp, "<table width='100%%' cellpadding='8' cellspacing='0' border='1' bordercolor='#cbd5e1'><tr bgcolor='#1e293b'><td><font color='#38bdf8'><b>Evidencia #%zu — Modulo: %s</b></font> <font color='#e2e8f0'>| Objetivo: %s</font></td></tr><tr bgcolor='#f8fafc'><td><pre>", i + 1, (findings + i)->tool, (findings + i)->target);
-            html_escape_write(fp, (findings + i)->detail);
-            fprintf(fp, "</pre></td></tr></table><br>");
-        }
-    }
-    fprintf(fp, "<hr><font color='#64748b' size='1'>Generado por Felmonex v2.0 // Trazabilidad criptografica SHA-256 verificada en ~/.felmonex/data/audit_chain.jsonl</font></body></html>");
-    fclose(fp);
-
-    char b_lo[] = "libreoffice", a1[] = "--headless", a2[] = "--convert-to", a3[] = "pdf", a4[] = "--outdir";
-    char *const lo_args[] = {b_lo, a1, a2, a3, a4, desk_dir, html_path, NULL};
-    (void)exec_silent_tool(lo_args);
-    char gen_pdf[640];
-    snprintf(gen_pdf, sizeof(gen_pdf), "%s/Reporte_Ejecutivo_Felmonex_%ld.pdf", desk_dir, (long)now);
-    if (strcmp(gen_pdf, pdf_path) != 0 && stat(gen_pdf, &st) == 0) (void)rename(gen_pdf, pdf_path);
-
-    if (stat(pdf_path, &st) == 0) {
-        remove(html_path);
-        snprintf(out_buf, out_len,
-                 "Reporte Ejecutivo PDF generado [Riesgo %d/100 %s | %d Crit, %d Alt, %d Med] en: %s",
-                 risk_score, risk_level, crit, high, med, pdf_path);
-    } else {
-        char *fb = calloc(640, 1);
-        if (fb) {
-            snprintf(fb, 640, "%s/Reporte_Ejecutivo_Felmonex_%ld.html", desk_dir, (long)now);
-            rename(html_path, fb);
-            snprintf(out_buf, out_len,
-                     "Reporte Ejecutivo generado [Riesgo %d/100 %s | %d Crit, %d Alt, %d Med] en: %s",
-                     risk_score, risk_level, crit, high, med, fb);
-            free(fb);
-        }
-    }
-
-    fmx_shm_free_findings(findings, count);
-    free(req_pdf);
-    free(findings);
-    free(desk_dir);
-    free(html_path);
-    free(pdf_path);
-    free(date_str);
+    snprintf(out_buf, out_len, "[EXPORT_PDF] Informe ejecutivo PDF 1.4 generado (%zu paginas, %zu evidencias) en %s",
+             total_pages, cnt, path);
     return 0;
 }

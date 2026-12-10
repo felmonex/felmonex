@@ -141,7 +141,7 @@ int fmx_tool_tls_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
                      ver ? ver : "?", cipher ? cipher : "?", host, port,
                      invalid_cert ? "UNTRUSTED" : "OK");
             fmx_risk_t sev = weak_tls ? FMX_RISK_HIGH : (invalid_cert ? FMX_RISK_MEDIUM : FMX_RISK_LOW);
-            (void)fmx_shm_add_report_sev(shm, "agent_crypto", "tls_audit", host, det, sev);
+            (void)fmx_shm_add_report_sev(shm, "crypto_audit", "tls_audit", host, det, sev);
             free(det);
         }
     }
@@ -186,7 +186,7 @@ int fmx_tool_ssh_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
         char *det = calloc(384, 1);
         if (det) {
             snprintf(det, 384, "SSH en %s:%d -> %s", host, port, (banner && *banner) ? banner : "unknown");
-            (void)fmx_shm_add_report_sev(shm, "agent_crypto", "ssh_audit", host, det,
+            (void)fmx_shm_add_report_sev(shm, "crypto_audit", "ssh_audit", host, det,
                                          legacy_v1 ? FMX_RISK_CRITICAL : FMX_RISK_LOW);
             free(det);
         }
@@ -223,7 +223,7 @@ int fmx_tool_smb_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
         char *det = calloc(256, 1);
         if (det) {
             snprintf(det, 256, "SMB expuesto en %s (445=%s, 139=%s)", host, open445 ? "OPEN" : "CLOSED", open139 ? "OPEN" : "CLOSED");
-            (void)fmx_shm_add_report_sev(shm, "agent_crypto", "smb_audit", host, det, FMX_RISK_HIGH);
+            (void)fmx_shm_add_report_sev(shm, "crypto_audit", "smb_audit", host, det, FMX_RISK_HIGH);
             free(det);
         }
     }
@@ -269,7 +269,7 @@ int fmx_tool_dns_enum(fmx_shm_handle_t *shm, const char *args, char *out_buf, si
         char *det = calloc(512, 1);
         if (det) {
             snprintf(det, 512, "DNS A(%s) -> %s | NS -> %s", dom, res_a, (res_ns && *res_ns) ? res_ns : "N/D");
-            (void)fmx_shm_add_report_sev(shm, "agent_osint", "dns_enum", dom, det, FMX_RISK_LOW);
+            (void)fmx_shm_add_report_sev(shm, "osint_module", "dns_enum", dom, det, FMX_RISK_LOW);
             free(det);
         }
     }
@@ -316,7 +316,7 @@ int fmx_tool_mail_sec_audit(fmx_shm_handle_t *shm, const char *args, char *out_b
         char *det = calloc(384, 1);
         if (det) {
             snprintf(det, 384, "MailSec(%s): SPF=%s DMARC=%s", dom, has_spf ? "OK" : "MISSING", has_dmarc ? "OK" : "MISSING");
-            (void)fmx_shm_add_report_sev(shm, "agent_osint", "mail_sec_audit", dom, det,
+            (void)fmx_shm_add_report_sev(shm, "osint_module", "mail_sec_audit", dom, det,
                                          (!has_spf || !has_dmarc) ? FMX_RISK_MEDIUM : FMX_RISK_LOW);
             free(det);
         }

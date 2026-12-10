@@ -1,8 +1,5 @@
 build/
-build-release/
-build_debug/
-build_release/
-dist/
 *.o
 *.a
-*.deb
+*.pdf
+*.sarif

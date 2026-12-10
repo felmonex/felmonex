@@ -160,8 +160,8 @@ static int run_tcp_scan_core(fmx_shm_handle_t *shm, const char *args, bool full_
         if (shm && detail) {
             snprintf(detail, 512, "Puerto %d/tcp OPEN en %s | Banner: %s",
                      port, target, (banner && *banner) ? banner : "none");
-            (void)fmx_shm_add_report_sev(shm, "agent_nextscan",
-                                         full_mode ? "nextscan" : "nextscan_fast",
+            (void)fmx_shm_add_report_sev(shm, "net_scanner",
+                                         full_mode ? "tcp_scan" : "tcp_scan_fast",
                                          target, detail, sev);
         }
     }
@@ -170,11 +170,11 @@ static int run_tcp_scan_core(fmx_shm_handle_t *shm, const char *args, bool full_
     return 0;
 }
 
-int fmx_tool_nextscan(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
+int fmx_tool_tcp_scan(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
     return run_tcp_scan_core(shm, args, true, out_buf, out_len);
 }
 
-int fmx_tool_nextscan_fast(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
+int fmx_tool_tcp_scan_fast(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
     return run_tcp_scan_core(shm, args, false, out_buf, out_len);
 }
 
@@ -305,7 +305,7 @@ int fmx_tool_net_discover(fmx_shm_handle_t *shm, const char *args, char *out_buf
     }
     if (found_hosts == 0 && pos + 80 < out_len) pos += (size_t)snprintf(out_buf + pos, out_len - pos, "  (Sin vecinos activos en red local)\n");
     else if (pos + 80 < out_len) pos += (size_t)snprintf(out_buf + pos, out_len - pos, "Total dispositivos conectados detectados: %d\n", found_hosts);
-    if (shm) (void)fmx_shm_add_report_sev(shm, "agent_nextscan", "net_discover", "LAN", out_buf, FMX_RISK_LOW);
+    if (shm) (void)fmx_shm_add_report_sev(shm, "net_scanner", "net_discover", "LAN", out_buf, FMX_RISK_LOW);
     free(line); free(ip); free(mac); free(dev); free(vendor);
     fclose(fp);
     return 0;
@@ -339,7 +339,7 @@ int fmx_tool_net_sniff(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     free(line);
     fclose(fp);
     if (shm) {
-        (void)fmx_shm_add_report_sev(shm, "agent_nextscan", "net_sniff", "localhost",
+        (void)fmx_shm_add_report_sev(shm, "net_scanner", "net_sniff", "localhost",
                                      "Telemetria de interfaces de red capturada", FMX_RISK_LOW);
     }
     return 0;

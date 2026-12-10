@@ -1,220 +1,225 @@
-#define _POSIX_C_SOURCE 200809L
 #include "felmonex/net.h"
-#include "felmonex/fmx_webui_html.h"
+#include "cJSON.h"
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
-static int g_model_disabled = 1;
-static int g_tier = 1;
+static int g_listen_fd = -1;
+static volatile sig_atomic_t g_web_running = 0;
 
-static void send_bytes_resp(int fd, const char *ctype,
-                            const unsigned char *body, size_t blen) {
-    char *hdr = calloc(512, 1);
-    if (!hdr) return;
-    int hlen = snprintf(hdr, 512,
-                        "HTTP/1.1 200 OK\r\n"
-                        "Content-Type: %s; charset=utf-8\r\n"
-                        "Content-Length: %zu\r\n"
-                        "Cache-Control: no-store\r\n"
-                        "Connection: close\r\n\r\n",
-                        ctype, blen);
-    if (hlen > 0) {
-        ssize_t w1 = write(fd, hdr, (size_t)hlen);
-        (void)w1;
-        if (body && blen > 0) {
-            ssize_t w2 = write(fd, body, blen);
-            (void)w2;
-        }
+static const char *INDEX_HTML =
+"<!doctype html><html lang='es'><head><meta charset='utf-8'>"
+"<meta name='viewport' content='width=device-width,initial-scale=1'>"
+"<title>FELMONEX C11</title><style>"
+"body{font-family:system-ui,sans-serif;background:#0b111e;color:#e2e8f0;margin:0;padding:20px}"
+"h1{color:#38bdf8;margin:0 0 8px}p{color:#94a3b8;margin:0 0 18px}"
+".grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}"
+".card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:16px}"
+"label{display:block;font-size:13px;color:#94a3b8;margin:8px 0 4px}"
+"input,select,button{width:100%;padding:10px;border-radius:6px;border:1px solid #374151;background:#0f172a;color:#f8fafc;box-sizing:border-box}"
+"button{background:#0284c7;border:0;font-weight:600;cursor:pointer;margin-top:12px}"
+"button:hover{background:#0369a1}"
+"pre{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:12px;overflow:auto;max-height:420px;font-size:12px;white-space:pre-wrap}"
+".badge{display:inline-block;background:#0f172a;border:1px solid #334155;padding:3px 8px;border-radius:999px;font-size:12px;margin-right:6px}"
+"</style></head><body>"
+"<h1>FELMONEX Engine (C11)</h1>"
+"<p>Consola local determinista &bull; 24 modulos nativos &bull; Memoria compartida POSIX</p>"
+"<div class='grid'>"
+"<div class='card'><h3>Ejecutar Modulo</h3>"
+"<label>Modulo / Herramienta</label><select id='tool'></select>"
+"<label>Objetivo o Argumentos (IP, CIDR, URL, dominio)</label>"
+"<input id='args' placeholder='Ej: 127.0.0.1 o https://ejemplo.com'>"
+"<button onclick='runTool()'>Ejecutar</button>"
+"<h3 style='margin-top:18px'>Estado SHM</h3><div id='stats'>Cargando...</div>"
+"<button style='background:#334155' onclick='loadFindings()'>Actualizar Hallazgos</button>"
+"</div>"
+"<div class='card'><h3>Salida del Modulo</h3><pre id='out'>Listo.</pre>"
+"<h3>Hallazgos en SHM</h3><pre id='findings'>Sin hallazgos registrados.</pre></div>"
+"</div><script>"
+"async function init(){"
+"const r=await fetch('/api/tools');const d=await r.json();"
+"const s=document.getElementById('tool');s.innerHTML='';"
+"(d.tools||[]).forEach(t=>{const o=document.createElement('option');o.value=t.name;o.textContent=t.name+' — '+t.description;s.appendChild(o);});"
+"loadFindings();}"
+"async function runTool(){"
+"const out=document.getElementById('out');out.textContent='Ejecutando...';"
+"const tool=document.getElementById('tool').value;const args=document.getElementById('args').value;"
+"const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool,args})});"
+"const d=await r.json();out.textContent=d.output||JSON.stringify(d,null,2);loadFindings();}"
+"async function loadFindings(){"
+"const r=await fetch('/api/findings');const d=await r.json();"
+"document.getElementById('stats').innerHTML="
+"'<span class=\"badge\">Eventos: '+d.stats.total_events+'</span>'+"
+"'<span class=\"badge\">Unicos: '+d.stats.unique_findings+'</span>'+"
+"'<span class=\"badge\">Criticos: '+d.stats.critical+'</span>'+"
+"'<span class=\"badge\">Altos: '+d.stats.high+'</span>';"
+"const lines=(d.findings||[]).map(f=>'['+f.severity+'] ('+f.tool+') '+f.target+' -> '+f.detail+' (x'+f.hit_count+')');"
+"document.getElementById('findings').textContent=lines.length?lines.join('\\n'):'Sin hallazgos registrados.';}"
+"init();</script></body></html>";
+
+static void send_response(int fd, int status, const char *ctype, const char *body) {
+    const char *st_text = (status == 200) ? "OK" : (status == 400 ? "Bad Request" : "Not Found");
+    size_t blen = body ? strlen(body) : 0;
+    char hdr[512];
+    int hlen = snprintf(hdr, sizeof(hdr),
+        "HTTP/1.1 %d %s\r\n"
+        "Content-Type: %s; charset=utf-8\r\n"
+        "Content-Length: %zu\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "X-Frame-Options: DENY\r\n"
+        "Connection: close\r\n\r\n",
+        status, st_text, ctype, blen);
+    if (hlen > 0) if (write(fd, hdr, (size_t)hlen) < 0) return;
+    if (blen > 0) if (write(fd, body, blen) < 0) return;
+}
+
+static void handle_client(int cfd, const fmx_webui_cfg_t *cfg) {
+    char req[8192];
+    ssize_t n = read(cfd, req, sizeof(req) - 1);
+    if (n <= 0) return;
+    req[n] = '\0';
+
+    if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /index.html ", 16) == 0) {
+        send_response(cfd, 200, "text/html", INDEX_HTML);
+        return;
     }
-    free(hdr);
-}
-
-static void send_str_resp(int fd, const char *ctype, const char *body) {
-    if (!body) body = "";
-    send_bytes_resp(fd, ctype, (const unsigned char *)body, strlen(body));
-}
-
-static const char *find_body(const char *req) {
-    const char *p = strstr(req, "\r\n\r\n");
-    return p ? (p + 4) : "";
-}
-
-static void open_browser_async(const char *ip, int port) {
-    if (!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return;
-    pid_t pid = fork();
-    if (pid == 0) {
-        char *url = calloc(128, 1);
-        if (url) {
-            snprintf(url, 128, "http://%s:%d", ip, port);
-            execlp("xdg-open", "xdg-open", url, (char *)NULL);
-            free(url);
+    if (strncmp(req, "GET /api/tools ", 15) == 0) {
+        cJSON *root = cJSON_CreateObject();
+        cJSON *arr = cJSON_AddArrayToObject(root, "tools");
+        for (size_t i = 0; cfg->registry && i < cfg->registry->count; i++) {
+            const fmx_tool_t *t = cfg->registry->items + i;
+            cJSON *it = cJSON_CreateObject();
+            cJSON_AddStringToObject(it, "name", t->name);
+            cJSON_AddStringToObject(it, "description", t->description);
+            cJSON_AddStringToObject(it, "risk", fmx_risk_to_str(t->default_risk));
+            cJSON_AddItemToArray(arr, it);
         }
-        _exit(0);
-    } else if (pid > 0) {
-        int st = 0;
-        (void)waitpid(pid, &st, WNOHANG);
+        char *txt = cJSON_PrintUnformatted(root);
+        send_response(cfd, 200, "application/json", txt ? txt : "{}");
+        free(txt);
+        cJSON_Delete(root);
+        return;
     }
+    if (strncmp(req, "GET /api/findings ", 18) == 0) {
+        fmx_shm_stats_t st;
+        memset(&st, 0, sizeof(st));
+        if (cfg->shm) (void)fmx_shm_get_stats(cfg->shm, &st);
+
+        fmx_finding_t *items = calloc(64, sizeof(fmx_finding_t));
+        size_t cnt = (cfg->shm && items) ? fmx_shm_query_findings(cfg->shm, NULL, FMX_RISK_INFO, items, 64) : 0;
+
+        cJSON *root = cJSON_CreateObject();
+        cJSON *jst = cJSON_AddObjectToObject(root, "stats");
+        cJSON_AddNumberToObject(jst, "total_events", (double)st.total_events);
+        cJSON_AddNumberToObject(jst, "unique_findings", (double)st.unique_findings);
+        cJSON_AddNumberToObject(jst, "critical", (double)st.critical_count);
+        cJSON_AddNumberToObject(jst, "high", (double)st.high_count);
+
+        cJSON *arr = cJSON_AddArrayToObject(root, "findings");
+        for (size_t i = 0; i < cnt; i++) {
+            cJSON *it = cJSON_CreateObject();
+            cJSON_AddStringToObject(it, "module", items[i].module_name);
+            cJSON_AddStringToObject(it, "tool", items[i].tool);
+            cJSON_AddStringToObject(it, "target", items[i].target);
+            cJSON_AddStringToObject(it, "detail", items[i].detail);
+            cJSON_AddStringToObject(it, "severity", fmx_risk_to_str(items[i].severity));
+            cJSON_AddNumberToObject(it, "hit_count", (double)items[i].hit_count);
+            cJSON_AddItemToArray(arr, it);
+        }
+        if (items) {
+            fmx_shm_free_findings(items, cnt);
+            free(items);
+        }
+        char *txt = cJSON_PrintUnformatted(root);
+        send_response(cfd, 200, "application/json", txt ? txt : "{}");
+        free(txt);
+        cJSON_Delete(root);
+        return;
+    }
+    if (strncmp(req, "POST /api/run ", 14) == 0) {
+        const char *body = strstr(req, "\r\n\r\n");
+        body = body ? body + 4 : "";
+        cJSON *in = cJSON_Parse(body);
+        const cJSON *jtool = in ? cJSON_GetObjectItemCaseSensitive(in, "tool") : NULL;
+        const cJSON *jargs = in ? cJSON_GetObjectItemCaseSensitive(in, "args") : NULL;
+        if (!jtool || !cJSON_IsString(jtool) || !jtool->valuestring) {
+            if (in) cJSON_Delete(in);
+            send_response(cfd, 400, "application/json", "{\"error\":\"Falta campo tool\"}");
+            return;
+        }
+        char *out_buf = calloc(16384, 1);
+        int rc = -1;
+        if (out_buf && cfg->registry) {
+            rc = fmx_tools_run(cfg->registry, cfg->shm, "*",
+                               jtool->valuestring,
+                               (cJSON_IsString(jargs) && jargs->valuestring) ? jargs->valuestring : "",
+                               out_buf, 16384, cfg->policy);
+        }
+        cJSON *res = cJSON_CreateObject();
+        cJSON_AddNumberToObject(res, "code", rc);
+        cJSON_AddStringToObject(res, "output", out_buf ? out_buf : "");
+        char *txt = cJSON_PrintUnformatted(res);
+        send_response(cfd, 200, "application/json", txt ? txt : "{}");
+        free(txt);
+        free(out_buf);
+        cJSON_Delete(res);
+        if (in) cJSON_Delete(in);
+        return;
+    }
+    send_response(cfd, 404, "text/plain", "Not Found");
 }
 
-int fmx_webui_serve(const char *bind_ip, int port,
-                    fmx_agent_cfg_t *agent_cfg,
-                    fmx_tool_registry_t *tools) {
-    const char *ip = (bind_ip && *bind_ip != '\0') ? bind_ip : "127.0.0.1";
-    int base_port = (port > 0) ? port : 8080;
-    int active_port = base_port;
-    int srv = -1;
+int fmx_webui_start(const fmx_webui_cfg_t *cfg) {
+    if (!cfg || !cfg->registry) return -1;
+    uint16_t port = cfg->port ? cfg->port : 8080;
+    const char *bind_ip = (cfg->bind_addr && *cfg->bind_addr) ? cfg->bind_addr : "127.0.0.1";
 
-    for (int offset = 0; offset < 20; offset++) {
-        uint16_t try_port = (uint16_t)((offset == 0) ? base_port : (8090 + offset - 1));
-        int s = socket(AF_INET, SOCK_STREAM, 0);
-        if (s < 0) continue;
+    g_listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (g_listen_fd < 0) return -1;
+    int opt = 1;
+    (void)setsockopt(g_listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-        int opt = 1;
-        (void)setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
+        close(g_listen_fd); g_listen_fd = -1; return -1;
+    }
+    if (bind(g_listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
+        listen(g_listen_fd, 32) != 0) {
+        close(g_listen_fd); g_listen_fd = -1; return -1;
+    }
 
-        struct sockaddr_in addr;
-        memset(&addr, 0, sizeof(addr));
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons((uint16_t)try_port);
-        if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1) {
-            addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        }
+    g_web_running = 1;
+    printf("[FELMONEX] WebUI activa en http://%s:%u (Ctrl+C para salir)\n", bind_ip, port);
+    fflush(stdout);
 
-        if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) == 0 && listen(s, 16) == 0) {
-            srv = s;
-            active_port = try_port;
+    while (g_web_running) {
+        int cfd = accept(g_listen_fd, NULL, NULL);
+        if (cfd < 0) {
+            if (errno == EINTR) continue;
             break;
         }
-        close(s);
-    }
-
-    if (srv < 0) return -1;
-
-    printf("[+] felmonex WebUI activa en http://%s:%d (Ctrl+C para salir)\n", ip, active_port);
-    fflush(stdout);
-    open_browser_async(ip, active_port);
-
-    char *brand = calloc(128, 1);
-    char *req = calloc(16384, 1);
-    char *resp = calloc(32768, 1);
-    if (!brand || !req || !resp) {
-        free(brand);
-        free(req);
-        free(resp);
-        close(srv);
-        return -1;
-    }
-    snprintf(brand, 128, "felmonex");
-
-    while (1) {
-        int cfd = accept(srv, NULL, NULL);
-        if (cfd < 0) continue;
-
-        memset(req, 0, 16384);
-        ssize_t n = read(cfd, req, 16383);
-        if (n <= 0) { close(cfd); continue; }
-
-        if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /?", 6) == 0) {
-            send_bytes_resp(cfd, "text/html", FMX_WEBUI_HTML, FMX_WEBUI_HTML_LEN);
-        } else if (strncmp(req, "GET /api/status", 15) == 0) {
-            int online = (agent_cfg && agent_cfg->llm_endpoint &&
-                          *agent_cfg->llm_endpoint != '\0' && !g_model_disabled) ? 1 : 0;
-            snprintf(resp, 32768,
-                     "{\"installed\":[true,true,false,false],\"disabled\":%s,"
-                     "\"tier\":%d,\"llm_online\":%s,\"ready\":true,"
-                     "\"label\":\"%s\",\"dl_log\":\"\"}",
-                     g_model_disabled ? "true" : "false",
-                     g_tier,
-                     online ? "true" : "false",
-                     brand);
-            send_str_resp(cfd, "application/json", resp);
-        } else if (strncmp(req, "GET /api/tier", 13) == 0) {
-            if (strstr(req, "off=1")) g_model_disabled = 1;
-            else if (strstr(req, "set=")) {
-                const char *sp = strstr(req, "set=");
-                if (sp) g_tier = atoi(sp + 4);
-                g_model_disabled = 0;
-            }
-            send_str_resp(cfd, "text/plain", "OK");
-        } else if (strncmp(req, "POST /api/branding", 18) == 0) {
-            const char *b = find_body(req);
-            if (*b != '\0') snprintf(brand, 128, "%.120s", b);
-            send_str_resp(cfd, "text/plain", brand);
-        } else if (strncmp(req, "POST /api/skill_learn", 21) == 0) {
-            const char *b = find_body(req);
-            if (agent_cfg && agent_cfg->registry && *b != '\0') {
-                fmx_skills_record_outcome(agent_cfg->registry, "general", b, 1.0f);
-                (void)fmx_skills_save_state(agent_cfg->registry);
-            }
-            send_str_resp(cfd, "text/plain", "OK");
-        } else if (strncmp(req, "POST /api/clear_cache", 21) == 0) {
-            send_str_resp(cfd, "text/plain", "OK");
-        } else if (strncmp(req, "POST /api/activate", 18) == 0) {
-            send_str_resp(cfd, "text/plain", "Edicion Open Core (AGPLv3) Activa");
-        } else if (strncmp(req, "POST /api/chat", 14) == 0) {
-            const char *prompt = find_body(req);
-            memset(resp, 0, 32768);
-            if (*prompt == '\0') {
-                snprintf(resp, 32768, "Escribe una consulta o comando de auditoria.");
-            } else if (*prompt == '/' && tools) {
-                char *cmd = calloc(512, 1);
-                if (cmd) {
-                    snprintf(cmd, 512, "%s", prompt + 1);
-                    char *sp = strchr(cmd, ' ');
-                    const char *arg = "";
-                    if (sp) { *sp = '\0'; arg = sp + 1; while (*arg == ' ') arg++; }
-                    if (strcmp(cmd, "approve") == 0) {
-                        if (agent_cfg && agent_cfg->policy) {
-                            char tname[64] = {0};
-                            char ttgt[256] = {0};
-                            int tok_cnt = (*arg != '\0') ? sscanf(arg, "%63s %255s", tname, ttgt) : 0;
-                            if (tok_cnt <= 0 || strcmp(tname, "all") == 0) {
-                                for (size_t i = 0; i < tools->count; i++) {
-                                    fmx_action_t act = { .tool_name = (tools->items + i)->name, .target = ttgt };
-                                    (void)fmx_policy_approve(agent_cfg->policy, &act, "webui_operator", 300);
-                                }
-                                snprintf(resp, 32768, "[GOBERNANZA] Aprobacion concedida por 300s para todas las herramientas (sujeto a scope.txt).");
-                            } else {
-                                fmx_action_t act = { .tool_name = tname, .target = ttgt };
-                                (void)fmx_policy_approve(agent_cfg->policy, &act, "webui_operator", 300);
-                                snprintf(resp, 32768, "[GOBERNANZA] Aprobacion concedida por 300s para %s -> %s", tname, *ttgt ? ttgt : "*");
-                            }
-                        } else {
-                            snprintf(resp, 32768, "[ERROR] Motor de politicas no inicializado.");
-                        }
-                    } else
-                    if (fmx_tools_run(tools, agent_cfg ? agent_cfg->shm : NULL,
-                                      "*", cmd, arg, resp, 32768,
-                                      agent_cfg ? agent_cfg->policy : NULL) != 0 && *resp == '\0') {
-                        snprintf(resp, 32768, "Herramienta '%s' no encontrada o bloqueada por politica/alcance.", cmd);
-                    }
-                    free(cmd);
-                }
-            } else if (agent_cfg) {
-                fmx_agent_cfg_t local_cfg = *agent_cfg;
-                if (g_model_disabled) local_cfg.llm_endpoint = NULL;
-                if (fmx_agent_run(&local_cfg, prompt, resp, 32768) != 0 && *resp == '\0') {
-                    snprintf(resp, 32768, "Error ejecutando motor cognitivo.");
-                }
-            } else {
-                snprintf(resp, 32768, "Motor cognitivo no inicializado.");
-            }
-            send_str_resp(cfd, "text/plain", resp);
-        } else {
-            send_str_resp(cfd, "text/plain", "Not Found");
-        }
+        handle_client(cfd, cfg);
         close(cfd);
     }
-
-    free(brand);
-    free(req);
-    free(resp);
-    close(srv);
+    if (g_listen_fd >= 0) { close(g_listen_fd); g_listen_fd = -1; }
     return 0;
+}
+
+void fmx_webui_stop(void) {
+    g_web_running = 0;
+    if (g_listen_fd >= 0) {
+        shutdown(g_listen_fd, SHUT_RDWR);
+        close(g_listen_fd);
+        g_listen_fd = -1;
+    }
 }

@@ -42,11 +42,11 @@ int main(void) {
     fmx_policy_result_free(&res);
     fmx_policy_free(pol);
 
-    /* 3. Pruebas de SHM Cognitiva + Deduplicacion FNV-1a + Neuronas Hebbianas */
+    /* 3. Pruebas de SHM POSIX + Deduplicacion FNV-1a */
     fmx_shm_handle_t shm;
     assert(fmx_shm_init(&shm, true) == 0);
-    assert(fmx_shm_add_report_sev(&shm, "agent_web", "web_audit", "api.corp.local", "Exposed .env with root password and RCE", FMX_RISK_CRITICAL) == 0);
-    assert(fmx_shm_add_report_sev(&shm, "agent_web", "web_audit", "api.corp.local", "Exposed .env with root password and RCE", FMX_RISK_CRITICAL) == 1);
+    assert(fmx_shm_add_report_sev(&shm, "web_module", "web_audit", "api.corp.local", "Exposed .env with root password and RCE", FMX_RISK_CRITICAL) == 0);
+    assert(fmx_shm_add_report_sev(&shm, "web_module", "web_audit", "api.corp.local", "Exposed .env with root password and RCE", FMX_RISK_CRITICAL) == 1);
 
     fmx_shm_stats_t st;
     assert(fmx_shm_get_stats(&shm, &st) == 0);
@@ -54,17 +54,10 @@ int main(void) {
     assert(st.unique_findings == 1);
     assert(st.critical_count == 1);
 
-    fmx_cognitive_state_t cog;
-    assert(fmx_shm_get_cognitive_state(&shm, &cog) == 0);
-    assert(cog.hebbian_updates == 2);
-    assert(cog.threat_score > 60.0f);
-    assert(cog.vector_label != NULL && cog.recommended_action != NULL);
-    fmx_cognitive_state_free(&cog);
-
     fmx_shm_destroy(&shm);
     (void)unlink(sc_path);
     (void)unlink(gov_path);
 
-    printf("[PASS] Categoria 3 (src/governance + Neuronas Hebbianas) verificada 10/10\n");
+    printf("[PASS] Categoria 3 (src/governance + SHM POSIX) verificada 10/10\n");
     return 0;
 }

@@ -131,7 +131,7 @@ int fmx_tool_shodan_recon(fmx_shm_handle_t *shm, const char *args, char *out_buf
         char *det = calloc(384, 1);
         if (det) {
             snprintf(det, 384, "Shodan InternetDB(%s): %d CVEs reportados", ip, vcount);
-            (void)fmx_shm_add_report_sev(shm, "agent_osint", "shodan_recon", tgt, det,
+            (void)fmx_shm_add_report_sev(shm, "osint_module", "shodan_recon", tgt, det,
                                          vcount > 0 ? FMX_RISK_HIGH : FMX_RISK_LOW);
             free(det);
         }
@@ -161,7 +161,7 @@ int fmx_tool_recon_full(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         free(osint_out); free(scan_out); free(web_out); return -1;
     }
     (void)fmx_tool_osint_audit(shm, args, osint_out, 4096);
-    (void)fmx_tool_nextscan_fast(shm, args, scan_out, 4096);
+    (void)fmx_tool_tcp_scan_fast(shm, args, scan_out, 4096);
     (void)fmx_tool_web_audit(shm, args, web_out, 4096);
     snprintf(out_buf, out_len, "%s\n%s\n%s", osint_out, scan_out, web_out);
     free(osint_out); free(scan_out); free(web_out);
@@ -257,7 +257,7 @@ static int cve_lookup_offline(fmx_shm_handle_t *shm, const char *query, char *ou
             if (det) {
                 snprintf(det, 512, "%s [%s] (CVSS %.1f): %.180s", cid, prod, score, tit);
                 fmx_risk_t sev = (score >= 9.0) ? FMX_RISK_CRITICAL : ((score >= 7.0) ? FMX_RISK_HIGH : FMX_RISK_MEDIUM);
-                (void)fmx_shm_add_report_sev(shm, "agent_my_vuls", "cve_lookup", cid, det, sev);
+                (void)fmx_shm_add_report_sev(shm, "vuln_engine", "cve_lookup", cid, det, sev);
                 free(det);
             }
         }
@@ -308,7 +308,7 @@ int fmx_tool_cve_lookup(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         if (det) {
             snprintf(det, 512, "%s (CVSS %.1f): %.200s", cve, score, cJSON_IsString(sum) ? sum->valuestring : "");
             fmx_risk_t sev = (score >= 9.0) ? FMX_RISK_CRITICAL : ((score >= 7.0) ? FMX_RISK_HIGH : FMX_RISK_MEDIUM);
-            (void)fmx_shm_add_report_sev(shm, "agent_my_vuls", "cve_lookup", cve, det, sev);
+            (void)fmx_shm_add_report_sev(shm, "vuln_engine", "cve_lookup", cve, det, sev);
             free(det);
         }
     }
@@ -385,7 +385,7 @@ int fmx_tool_hash_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         char *det = calloc(384, 1);
         if (det) {
             snprintf(det, 384, "Hash debil detectado (%s, entropia=%.2f)", algo, ent);
-            (void)fmx_shm_add_report_sev(shm, "agent_crypto", "hash_audit", "local_hash", det, sev);
+            (void)fmx_shm_add_report_sev(shm, "crypto_audit", "hash_audit", "local_hash", det, sev);
             free(det);
         }
     }
@@ -419,7 +419,7 @@ int fmx_tool_auth_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
                                 permit_root ? "HABILITADO [ALTO]" : "Deshabilitado [OK]",
                                 pass_auth   ? "HABILITADO [MEDIO]" : "Solo llaves SSH [OK]");
         if (shm && permit_root) {
-            (void)fmx_shm_add_report_sev(shm, "agent_auth", "auth_audit", "localhost",
+            (void)fmx_shm_add_report_sev(shm, "auth_audit", "auth_audit", "localhost",
                                          "PermitRootLogin yes habilitado en /etc/ssh/sshd_config", FMX_RISK_HIGH);
         }
     } else {
@@ -434,7 +434,7 @@ int fmx_tool_auth_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
                                 "  [/etc/shadow] Permisos: %04o (%s)\n",
                                 mode, world_read ? "CRITICO: LEGIBLE POR TODOS" : "Protegido");
         if (shm && world_read) {
-            (void)fmx_shm_add_report_sev(shm, "agent_auth", "auth_audit", "localhost",
+            (void)fmx_shm_add_report_sev(shm, "auth_audit", "auth_audit", "localhost",
                                          "CRITICAL: /etc/shadow legible por usuarios sin privilegios", FMX_RISK_CRITICAL);
         }
     }
@@ -457,7 +457,7 @@ int fmx_tool_post_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
                                         "  [%s] Permisos: %04o (%s)\n",
                                         ssh_dir, mode, lax ? "DEBIL: Debe ser 0700" : "OK (0700)");
                 if (shm && lax) {
-                    (void)fmx_shm_add_report_sev(shm, "agent_post", "post_audit", "localhost",
+                    (void)fmx_shm_add_report_sev(shm, "post_audit", "post_audit", "localhost",
                                                  "Directorio ~/.ssh con permisos excesivos (>0700)", FMX_RISK_MEDIUM);
                 }
             }
@@ -473,7 +473,7 @@ int fmx_tool_post_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
                                     "  [Kernel ASLR] randomize_va_space = %d (%s)\n",
                                     aslr, (aslr == 2) ? "Completo [OK]" : "DEBIL [ALTO]");
             if (shm && aslr < 2) {
-                (void)fmx_shm_add_report_sev(shm, "agent_post", "post_audit", "localhost",
+                (void)fmx_shm_add_report_sev(shm, "post_audit", "post_audit", "localhost",
                                              "Kernel ASLR no configurado en modo completo (2)", FMX_RISK_HIGH);
             }
         }

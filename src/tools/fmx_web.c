@@ -27,7 +27,7 @@ static void normalize_url(const char *args, char *out_url, size_t max_len) {
     if (!out_url || max_len == 0) return;
     *out_url = '\0';
     if (!args || !*args) {
-        snprintf(out_url, max_len, "http://127.0.0");
+        snprintf(out_url, max_len, "http://127.0.0.1");
         return;
     }
     const char *p = args;
