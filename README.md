@@ -1,45 +1,59 @@
-# felmonex
+# FELMONEX
 
-Deterministic network auditing and offline vulnerability correlation engine written in ISO C11.
+**Deterministic Network Auditing, Governance & Executive Reporting Engine in Pure ISO C11.**
 
-`felmonex` compiles to a single stripped native binary (~73 KB on Linux `x86_64`) linking exclusively against `libc`, `OpenSSL`, and `libcurl`. It is engineered for air-gapped, restricted, and legacy environments where Python, Node.js, or external runtime dependencies are unavailable or prohibited by policy.
-
-Demo: https://youtu.be
+`felmonex` compiles to a single hardened native binary (~156 KB on Linux `x86_64`) linking exclusively against `libc`, `OpenSSL`, and `libcurl`. Engineered for **enterprise security consulting, air-gapped networks, and NDA-restricted environments** where external AI APIs, cloud telemetry, Python, or Node.js runtimes are prohibited by policy.
 
 ---
 
-## Technical Architecture
+## Why Deterministic ISO C11?
 
-* **Network & Protocol Inspection:** Non-blocking `epoll` TCP port scanner, raw ICMP/DNS packet crafting (TTL OS fingerprinting), ARP neighbor discovery with local MAC OUI lookup, and protocol checks for HTTP headers, WAF, REST APIs, TLS, SSH, SMB, DNS, and Mail (SPF/DMARC).
-* **Host Configuration & Credential Checks:** Audits `/etc/ssh/sshd_config` directives, `/etc/shadow` permissions, and evaluates password/token hashes via Shannon entropy and format signatures.
-* **Offline Correlation:** Uses local lookup tables (`cve_db.json`, `oui.csv`, `ja4_server.nsdb`, `os.nsdb`) to perform CVE matching and service fingerprinting with zero network egress.
-* **Process Isolation & Governance:** Coordinates a parallel worker pool over POSIX shared memory (`shm_open` with `PTHREAD_MUTEX_ROBUST` and `EOWNERDEAD` recovery). Enforces strict target allowlists, outbound SSRF filtering, and an append-only `EVP_sha256` audit log.
-* **Optional Heuristic Layer:** Core scanning and vulnerability matching are 100% deterministic. An optional, decoupled C11 GRU/Hebbian scoring module is available for supplementary remediation ranking and can be disabled at build or runtime.
-
----
-
-## Editions
-
-| Capability | Open Core | Enterprise |
-| :--- | :--- | :--- |
-| Deterministic C11 scanning engine (`epoll`, raw sockets) | Linux (`x86_64`) | Linux (`x86_64`) + Windows (`win64`) |
-| Local host posture & basic network checks | Included | Included |
-| Cryptographically signed offline feeds (`SHA256.sig` + X.509 cert) | — | Included |
-| Modular extension engine & C Plugin SDK (`exploit_next`) | — | Included |
-| Policy governance engine (`governance.json`, rate limits, approvals) | Basic | Full Compliance |
-| Native standalone PDF 1.4 & OASIS SARIF 2.1.0 reporting | — | Included |
-| Session replay, state graph & attack surface correlation | — | Included |
-| Commercial support & custom audit rules | — | Included |
-
-For Enterprise licensing, signed offline database feeds, or a 15-day evaluation package for air-gapped environments, contact the maintainer directly.
+* **Zero Data Exfiltration & NDA Compliance:** 100% local execution with zero external AI calls or telemetry. Sensitive topologies, banners, and vulnerability findings never leave the host.
+* **Audit-Grade Reproducibility:** Identical inputs produce identical, verifiable outputs across pre-remediation and post-remediation audits.
+* **Fail-Closed Governance:** Enforces strict target allowlists (`data/scope.txt`), outbound SSRF filtering, TTL-bound operator approvals (`data/governance.json`), and an append-only `EVP_sha256` hash-chained audit trail (`~/.felmonex/audit_trail.log`).
+* **Board-Ready & DevSecOps Deliverables:** Generates standalone **PDF 1.4 executive reports** (KPI scorecards, P1–P3 remediation matrix, vector LAN topology map) alongside **OASIS SARIF 2.1.0**, **JSON**, and **Markdown**.
 
 ---
 
-## Build & Usage
+## Core Architecture & 27 Native Modules
+
+* **Network & Discovery (`epoll` & Raw Sockets):** Non-blocking TCP port scanner (`port_scan`), ARP neighbor discovery with local MAC OUI lookup (`net_discover`), ICMP/DNS TTL OS fingerprinting (`os_fingerprint`), traceroute (`traceroute`), DNS enumeration (`dns_enum`), and full orchestration (`recon_full`).
+* **Web, API & Mail Security:** HTTP security headers (`http_headers`), WAF detection (`waf_detect`), REST API fuzzing (`api_fuzz`), directory discovery (`dir_fuzz`), XSS/SQLi/SSL/web audits (`xss_scan`, `sqli_scan`, `ssl_audit`, `web_audit`), and email posture (`mail_audit` for SPF/DMARC).
+* **Infrastructure & Host Posture:** TLS/JA4 fingerprinting (`tls_fp`), SSH/SMB checks (`ssh_audit`, `smb_enum`), local host hardening (`host_audit` for `sshd_config`, `/etc/shadow`, SUID/SGID), and Shannon entropy credential analysis (`hash_audit`).
+* **Offline Intelligence & Reporting:** Local CVE correlation (`cve_lookup`, `my_vuls` via `cve_db.json`) and multi-format reporting (`export_pdf`, `export_report`, `export_json`, `export_sarif`).
+* **Local WebUI & POSIX SHM IPC:** Embedded zero-dependency HTTP operator console (`--webui`) backed by POSIX shared memory (`shm_open` with `PTHREAD_MUTEX_ROBUST` recovery).
+
+---
+
+## Quick Start
+
+### Build & Install (Linux `x86_64`)
 
 ```bash
-make
-./felmonex --help
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j\$(nproc)
+ctest --test-dir build --output-on-failure
+sudo cmake --install build
 ```
 
+### Usage Examples
 
+```bash
+# List all 27 deterministic C11 modules
+felmonex --list
+
+# Run a single module against an authorized target in data/scope.txt
+felmonex --tool http_headers --args http://127.0.0.1:8080
+
+# Generate a standalone executive PDF 1.4 report
+felmonex --tool export_pdf --args /tmp/felmonex_executive_report.pdf
+
+# Launch the local operator WebUI (127.0.0.1:8080)
+felmonex --webui
+```
+
+---
+
+## Security & Hardening
+
+Built with `-Wall -Wextra -Werror`, stack protector (`-fstack-protector-strong`), `_FORTIFY_SOURCE=3`, Full RELRO (`-Wl,-z,relro,-z,now`), and Position Independent Executable (`-fPIE`).

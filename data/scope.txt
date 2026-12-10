@@ -1,0 +1,5 @@
+# FELMONEX Authorized Scope (Fail-Closed Allowlist)
+# Only targets listed below are permitted for active probing.
+127.0.0.1/32
+::1/128
+localhost
