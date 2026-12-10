@@ -96,7 +96,6 @@ int fmx_tools_run(const fmx_tool_registry_t *reg, fmx_shm_handle_t *shm,
     if (risk < found->default_risk) risk = found->default_risk;
     if (pol) { fmx_action_t act = { .tool_name = name, .target = args, .agent_id = "core", .declared_risk = risk }; fmx_policy_result_t pr = fmx_policy_evaluate(pol, &act); bool ok = (pr.decision == FMX_POLICY_ALLOW); char rsn[256]; snprintf(rsn, sizeof(rsn), "%s", pr.reason ? pr.reason : "denegado"); fmx_policy_result_free(&pr); if (!ok) {
         snprintf(out_buf, out_len, "Ejecucion bloqueada por politica: %s", rsn); return -4; }
-        return -4;
     }
     return found->execute(shm, args, out_buf, out_len);
 }

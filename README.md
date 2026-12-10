@@ -57,3 +57,25 @@ felmonex --webui
 ## Security & Hardening
 
 Built with `-Wall -Wextra -Werror`, stack protector (`-fstack-protector-strong`), `_FORTIFY_SOURCE=3`, Full RELRO (`-Wl,-z,relro,-z,now`), and Position Independent Executable (`-fPIE`).
+
+### Deterministic Playbooks (One-Command Audit + Executive PDF)
+
+```bash
+# Host hardening, SSH posture, CVE correlation & PDF report
+felmonex --playbook host
+
+# LAN discovery, fast TCP port scan, CVE correlation & PDF report
+felmonex --playbook lan --args 127.0.0.1
+
+# Web headers, WAF probe, TLS audit, CVE correlation & PDF report
+felmonex --playbook web --args http://127.0.0.1:8080
+```
+
+### Build Debian/Ubuntu/Mint `.deb` Package
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j\$(nproc)
+(cd build && cpack -G DEB)
+sudo apt install ./build/felmonex_1.1.0_amd64.deb
+```

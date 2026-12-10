@@ -17,7 +17,9 @@ static void print_usage(const char *prog) {
     printf("Uso: %s [opciones]\n"
            "  --list                 Lista los 27 modulos nativos en C11\n"
            "  --tool <nombre>        Ejecuta un modulo directamente\n"
-           "  --args <argumentos>    Objetivo o parametros para --tool\n"
+           "  --playbook <tipo>      Ejecuta auditoria encadenada (lan | web | host) + PDF\n"
+           "  --args <argumentos>    Objetivo o parametros para --tool o --playbook\n"
+           "  --pdf <ruta.pdf>       Ruta de salida del informe PDF (opcional)\n"
            "  --webui                Inicia la interfaz web local (127.0.0.1:8080)\n"
            "  --port <puerto>        Puerto para --webui (por defecto 8080)\n"
            "  --gov <ruta.json>      Politica JSON (por defecto data/governance.json)\n"
@@ -26,11 +28,70 @@ static void print_usage(const char *prog) {
            prog ? prog : "felmonex");
 }
 
+static int run_deterministic_playbook(fmx_tool_registry_t *reg,
+                                      fmx_shm_handle_t *shm,
+                                      fmx_policy_t *pol,
+                                      const char *pb_name,
+                                      const char *target,
+                                      const char *custom_pdf) {
+    const char *lan_steps[]  = { "net_discover", "tcp_scan_fast", "my_vuls", NULL };
+    const char *web_steps[]  = { "web_audit", "waf_probe", "tls_audit", "my_vuls", NULL };
+    const char *host_steps[] = { "post_audit", "ssh_audit", "my_vuls", NULL };
+
+    const char **steps = NULL;
+    const char *def_target = "127.0.0.1";
+    char pdf_out[512];
+
+    if (strcmp(pb_name, "lan") == 0) {
+        steps = lan_steps;
+        snprintf(pdf_out, sizeof(pdf_out), "%s",
+                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_lan.pdf");
+    } else if (strcmp(pb_name, "web") == 0) {
+        steps = web_steps;
+        def_target = "http://127.0.0.1:8080";
+        snprintf(pdf_out, sizeof(pdf_out), "%s",
+                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_web.pdf");
+    } else if (strcmp(pb_name, "host") == 0) {
+        steps = host_steps;
+        snprintf(pdf_out, sizeof(pdf_out), "%s",
+                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_host.pdf");
+    } else {
+        fprintf(stderr, "[ERROR] Playbook desconocido '%s'. Opciones validas: lan, web, host\n", pb_name);
+        return 1;
+    }
+
+    const char *eff_target = (target && *target) ? target : def_target;
+    char *out_buf = calloc(32768, 1);
+    if (!out_buf) return 1;
+
+    printf("=== FELMONEX PLAYBOOK [%s] | Objetivo: %s ===\n", pb_name, eff_target);
+    for (size_t i = 0; steps[i] != NULL; i++) {
+        memset(out_buf, 0, 32768);
+        const char *step_arg = (strcmp(steps[i], "my_vuls") == 0 || strcmp(steps[i], "local_hardening") == 0)
+                               ? "" : eff_target;
+        printf("\n[Paso %zu] Ejecutando modulo '%s'...\n", i + 1, steps[i]);
+        (void)fmx_tools_run(reg, shm, "*", steps[i], step_arg, out_buf, 32768, pol);
+        printf("%s\n", out_buf);
+    }
+
+    memset(out_buf, 0, 32768);
+    printf("\n[Cierre] Generando Informe Ejecutivo PDF 1.4...\n");
+    int pdf_rc = fmx_tools_run(reg, shm, "*", "export_pdf", pdf_out, out_buf, 32768, pol);
+    printf("%s\n", out_buf);
+
+    free(out_buf);
+    return (pdf_rc < 0) ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     const char *tool_name  = NULL;
+    const char *pb_name    = NULL;
     const char *tool_args  = "";
+    const char *pdf_path   = NULL;
     const char *gov_path   = "data/governance.json";
+    const char *sys_gov    = "/usr/share/felmonex/data/governance.json";
     const char *scope_path = "data/scope.txt";
+    const char *sys_scope  = "/usr/share/felmonex/data/scope.txt";
     bool list_mode = false;
     bool web_mode  = false;
     uint16_t web_port = 8080;
@@ -45,8 +106,12 @@ int main(int argc, char **argv) {
             web_mode = true;
         } else if (strcmp(argv[i], "--tool") == 0 && i + 1 < argc) {
             tool_name = argv[++i];
+        } else if (strcmp(argv[i], "--playbook") == 0 && i + 1 < argc) {
+            pb_name = argv[++i];
         } else if (strcmp(argv[i], "--args") == 0 && i + 1 < argc) {
             tool_args = argv[++i];
+        } else if (strcmp(argv[i], "--pdf") == 0 && i + 1 < argc) {
+            pdf_path = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             web_port = (uint16_t)atoi(argv[++i]);
         } else if (strcmp(argv[i], "--gov") == 0 && i + 1 < argc) {
@@ -80,6 +145,8 @@ int main(int argc, char **argv) {
 
     fmx_shm_handle_t shm;
     bool has_shm = (fmx_shm_init(&shm, true) == 0);
+    FILE *fg = fopen(gov_path, "r"); if (fg) fclose(fg); else gov_path = sys_gov;
+    FILE *fs = fopen(scope_path, "r"); if (fs) fclose(fs); else scope_path = sys_scope;
     fmx_policy_t *pol = fmx_policy_load(gov_path, scope_path);
 
     int exit_code = 0;
@@ -94,6 +161,9 @@ int main(int argc, char **argv) {
             .policy    = pol
         };
         if (fmx_webui_start(&wcfg) != 0) exit_code = 1;
+    } else if (pb_name) {
+        exit_code = run_deterministic_playbook(&reg, has_shm ? &shm : NULL, pol,
+                                               pb_name, tool_args, pdf_path);
     } else if (tool_name) {
         char *out_buf = calloc(32768, 1);
         if (!out_buf) {

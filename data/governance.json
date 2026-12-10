@@ -1,9 +1,38 @@
 {
-  "policy_version": "2.0",
-  "mode": "strict_allowlist",
-  "require_approval_for_high_risk": true,
-  "approval_ttl_seconds": 3600,
-  "max_concurrent_workers": 4,
-  "rate_limit_ms": 50,
-  "audit_log_sha256": true
+  "policy_id": "felmonex-enterprise-v1.1",
+  "defaults": {
+    "require_human_approval": true
+  },
+  "rate_limits": {
+    "max_actions_per_minute": 120
+  },
+  "tool_policies": {
+    "tcp_scan":       { "allowed": true, "risk": "medium", "requires_scope_match": true,  "timeout_sec": 30 },
+    "tcp_scan_fast":  { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 20 },
+    "net_discover":   { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 20 },
+    "net_sniff":      { "allowed": true, "risk": "high",   "requires_scope_match": false, "timeout_sec": 15, "require_human_approval": true },
+    "web_audit":      { "allowed": true, "risk": "medium", "requires_scope_match": true,  "timeout_sec": 20 },
+    "waf_probe":      { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "api_fuzz":       { "allowed": true, "risk": "medium", "requires_scope_match": true,  "timeout_sec": 25 },
+    "tls_audit":      { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "ssh_audit":      { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "smb_audit":      { "allowed": true, "risk": "medium", "requires_scope_match": true,  "timeout_sec": 15 },
+    "dns_enum":       { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "dns_audit":      { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "mail_sec_audit": { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "recon_full":     { "allowed": true, "risk": "medium", "requires_scope_match": true,  "timeout_sec": 45 },
+    "osint_audit":    { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 20 },
+    "shodan_recon":   { "allowed": true, "risk": "low",    "requires_scope_match": true,  "timeout_sec": 15 },
+    "my_vuls":        { "allowed": true, "risk": "medium", "requires_scope_match": false, "timeout_sec": 15 },
+    "cve_lookup":     { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "auth_audit":     { "allowed": true, "risk": "high",   "requires_scope_match": true,  "timeout_sec": 20, "require_human_approval": true },
+    "hash_audit":     { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "post_audit":     { "allowed": true, "risk": "medium", "requires_scope_match": false, "timeout_sec": 15 },
+    "scope_guard":    { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "audit_summary":  { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "export_report":  { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "export_pdf":     { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 15 },
+    "export_md":      { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 },
+    "export_sarif":   { "allowed": true, "risk": "low",    "requires_scope_match": false, "timeout_sec": 10 }
+  }
 }
