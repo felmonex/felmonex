@@ -114,3 +114,6 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Deterministic ISO C11 Security Auditing, 
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_SECTION "net")
 include(CPack)
+
+add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -fno-ident)
+add_link_options(-Wl,--build-id=none -s)

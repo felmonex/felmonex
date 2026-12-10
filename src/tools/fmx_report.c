@@ -280,13 +280,13 @@ static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t 
     time_t now = time(NULL);
     struct tm tm_now;
     localtime_r(&now, &tm_now);
-    const char *user = getenv("USER");
+    const char *user = "FELMONEX-OPERATOR";
     char sub[256];
     snprintf(sub, sizeof(sub),
              "Fecha de Emision: %04d-%02d-%02d %02d:%02d:%02d | Analista: %s | Motor: ISO C11 Determinista + Trazabilidad SHA-256",
              tm_now.tm_year + 1900, tm_now.tm_mon + 1, tm_now.tm_mday,
              tm_now.tm_hour, tm_now.tm_min, tm_now.tm_sec,
-             (user && *user) ? user : "operator");
+             user);
     pdf_text(p1, "F1", 8.0f, 50.0f, 758.0f, 0.796f, 0.835f, 0.882f, sub);
 
     /* Calculo de Riesgo Global */
