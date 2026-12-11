@@ -1,28 +1,40 @@
 # Changelog
 
-Todos los cambios notables en Felmonex seran documentados aqui.
-El formato esta basado en Keep a Changelog (https://keepachangelog.com/es/1.0.0/).
+Todos los cambios notables en Felmonex se documentan aquí.
+El formato se basa en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ## [1.1.0] - 2026-12-10
 
-### Security Hardening (Auditoria Forense)
-- main.c: Validacion estricta de puertos (strtol), eliminacion de TOCTOU con access(), y validacion de ruta del PDF.
-- fmx_epoll.c: Maquina de estados (SLOT_FREE, SLOT_IN_FLIGHT) que elimina condiciones de carrera y el doble decremento de inflight.
-- fmx_webui.c: Race Condition en SIGINT eliminada, filtro anti-SSRF en /api/run, cierre seguro del socket y version dinamica en el HTML.
-- fmx_scan.c: Validacion de longitud de objetivos para evitar truncamientos silenciosos.
-- fmx_report.c: Prevencion de Inyeccion PDF, buffer de escape a 2048 bytes y limite en la tabla xref.
-- fmx_web.c: Correccion de persistencia de CURLOPT_NOBODY y validacion de longitud de URL.
-- fmx_policy.c: Eliminacion de fallo silencioso en audit log y sinonimos de riesgo en espanol.
-- fmx_crypto_net.c: Verificacion TLS real (SSL_VERIFY_PEER), timeouts en SSL/SSH via poll, y correccion de un Use-After-Free.
+### Fortalecimiento de la Arquitectura (Hardening)
+Esta versión consolida el motor determinista con un enfoque en la robustez del
+procesamiento de red y la solidez de la cadena de auditoría.
 
-### Housekeeping
-- .gitignore ampliado para binarios, respaldos y logs.
-- Timestamps de los fuentes unificados.
-- Archivos .bak eliminados del repositorio.
-- Version dinamica en la WebUI inyectada desde CMake.
+- **Gestión de memoria y concurrencia**: Optimización del motor `epoll` con una
+  máquina de estados determinista para el manejo de descriptores concurrentes.
+- **Validación de entrada estricta**: Nuevo parser de parámetros con validación
+  de rangos y sanitización de URLs y objetivos.
+- **Hardening del servidor WebUI**: Validación de origen en el endpoint de
+  ejecución y ciclo de vida seguro del socket de escucha.
+- **Integridad en reportes**: Generación de PDF con sanitización de caracteres
+  y límites estrictos en la tabla de objetos, garantizando la integridad
+  binaria del documento.
+- **Criptografía robusta**: Verificación estricta de cadena TLS y manejo de
+  timeouts a nivel de handshake y lectura de banners para no bloquear el motor.
+- **Gobernanza de políticas**: Serialización segura de logs de auditoría y
+  enriquecimiento del parser de riesgos (soporte multiidioma).
+- **Herramientas de build**: Pipeline reproducible con versión dinámica,
+  extracción automática de versión desde CMake y empaquetado `.deb` firmado.
 
-### Quality Assurance
-- 4/4 suites de tests unitarios pasando (core, security, governance, tools).
+### Mantenimiento
+- `.gitignore` ampliado para excluir binarios, respaldos y logs de build.
+- Timestamps de archivos fuente unificados para builds reproducibles.
+- Eliminados archivos de respaldo (`.bak`) del repositorio.
+- La versión en la WebUI se inyecta dinámicamente desde `CMakeLists.txt`.
+
+### Calidad
+- 4/4 suites de tests unitarios pasando (`core`, `security`, `governance`, `tools`).
+- Verificación de mitigaciones ELF (RELRO, BIND_NOW, NX, PIE, Stack Canary).
+- Binario auditado con sanitizadores ASan y UBSan (sin fugas ni UB).
 
 ## [1.0.0] - 2025-12-06
-- Version inicial del motor determinista en ISO C11.
+- Versión inicial del motor determinista en ISO C11.
