@@ -4,7 +4,7 @@ export SOURCE_DATE_EPOCH=0
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG="felmonex"
-VER="1.0.0"
+VER=$(grep -m1 "project(felmonex VERSION" CMakeLists.txt | sed -E "s/.*VERSION ([0-9.]+).*/\1/")
 ARCH="amd64"
 STAGE="$(mktemp -d /tmp/felmonex_deb.XXXXXX)"
 OUT="${ROOT_DIR}/dist"
@@ -27,9 +27,9 @@ cp -rf "${ROOT_DIR}/data/"* "$STAGE/opt/felmonex/data/"
 cp -rf "${ROOT_DIR}/scripts/"* "$STAGE/opt/felmonex/scripts/"
 chmod 755 "$STAGE/opt/felmonex/scripts/"*.sh 2>/dev/null || true
 
-cat << 'CTRL' > "$STAGE/DEBIAN/control"
+cat << CTRL > "$STAGE/DEBIAN/control"
 Package: felmonex
-Version: 1.0.0
+Version: ${VER}
 Section: net
 Priority: optional
 Architecture: amd64
@@ -46,7 +46,7 @@ if command -v setcap >/dev/null 2>&1; then
     setcap cap_net_raw,cap_net_admin+ep /opt/felmonex/bin/felmonex || true
 fi
 chmod -R a+rX /opt/felmonex/data
-echo "[+] felmonex v1.0.0 Release instalado. Ejecuta 'felmonex --help'."
+echo "[+] felmonex v${VER} Release instalado. Ejecuta 'felmonex --help'."
 POST
 chmod 755 "$STAGE/DEBIAN/postinst"
 
@@ -54,5 +54,5 @@ mkdir -p "$OUT"
 find "$STAGE" -exec touch -h -d "@0" {} +
 dpkg-deb --build --root-owner-group "$STAGE" "$OUT/${PKG}_${VER}_${ARCH}.deb"
 (cd "$OUT" && sha256sum "${PKG}_${VER}_${ARCH}.deb" > SHA256SUMS)
-echo "[OK] PAQUETE .DEB v1.0.0 LISTO:"
+echo "[OK] PAQUETE .DEB v${VER} LISTO:"
 ls -lh "$OUT/${PKG}_${VER}_${ARCH}.deb"

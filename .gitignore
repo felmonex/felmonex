@@ -13,3 +13,6 @@ felmonex
 
 # Logs de auditoría
 *.log
+build_release/
+dist/
+build_debug/
