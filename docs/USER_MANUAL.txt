@@ -1,0 +1,267 @@
+================================================================================
+FELMONEX - MANUAL DE USUARIO / USER MANUAL
+Versión: 1.1.0
+Audiencia: Auditores de seguridad, pentesters, administradores de red
+Licencia: Ver LICENSE en el repositorio
+================================================================================
+
+ADVERTENCIA LEGAL
+-----------------
+Felmonex es una herramienta de auditoría. Solo debe usarse en redes y sistemas
+sobre los que tengas autorización explícita y por escrito. El uso no autorizado
+puede violar leyes locales e internacionales (CFAA en EE.UU., Ley Olimpia en
+México, GDPR en la UE, etc.).
+
+================================================================================
+ESPAÑOL
+================================================================================
+
+1. INTRODUCCIÓN
+---------------
+Felmonex es un motor de auditoría de red determinista, escrito en ISO C11,
+diseñado para funcionar en entornos air-gapped y sin dependencias de LLMs.
+Combina escaneo asíncrono, auditoría criptográfica, OSINT y reportes ejecutivos.
+
+2. INSTALACIÓN
+--------------
+Linux (Debian/Ubuntu/Mint):
+
+    sudo dpkg -i felmonex_1.1.0_amd64.deb
+
+Verificación de integridad:
+
+    sha256sum -c SHA256SUMS
+
+Compilar desde fuente:
+
+    cmake -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j$(nproc)
+    ctest --test-dir build --output-on-failure
+    sudo cmake --install build
+
+3. USO BÁSICO
+-------------
+    felmonex --help              Muestra la ayuda completa
+    felmonex --list              Lista los 27 módulos disponibles
+    felmonex --webui             Inicia la interfaz web en 127.0.0.1:8080
+    felmonex --webui --port 9090 Interfaz web en puerto personalizado
+
+4. COMANDOS GLOBALES
+--------------------
+  --help, -h              Muestra la ayuda
+  --list                  Lista los módulos disponibles
+  --tool <nombre>         Ejecuta un módulo específico
+  --playbook <tipo>       Ejecuta auditoría encadenada (lan | web | host)
+  --args <parámetros>     Objetivo o parámetros para --tool o --playbook
+  --pdf <ruta>            Ruta de salida del informe PDF
+  --webui                 Inicia la interfaz web local
+  --port <puerto>         Puerto para --webui (por defecto 8080)
+  --gov <ruta.json>       Política JSON personalizada
+  --scope <ruta.txt>      Archivo de scope autorizado
+
+5. ARSENAL DE MÓDULOS (27)
+--------------------------
+5.1  tcp_scan          Escaneo TCP completo (1024 puertos) con epoll
+5.2  tcp_scan_fast     Escaneo TCP rápido (24 puertos comunes)
+5.3  net_discover      Descubrimiento ARP + detección de SO por OUI/TTL
+5.4  net_sniff         Telemetría de interfaces (/proc/net/dev)
+5.5  web_audit         Auditoría de cabeceras HTTP y rutas
+5.6  waf_probe         Detección de WAF y rate-limit
+5.7  api_fuzz          Inspección de rutas REST y GraphQL
+5.8  tls_audit         Auditoría TLS/SSL y certificados
+5.9  ssh_audit         Auditoría de banner y cifrados SSH
+5.10 smb_audit         Auditoría SMB/NetBIOS (445/139)
+5.11 dns_enum          Enumeración de registros DNS (A, NS, MX, TXT)
+5.12 dns_audit         Auditoría DNSSEC, CAA y AXFR
+5.13 mail_sec_audit    Auditoría SPF, DKIM y DMARC
+5.14 recon_full        Reconocimiento integral automatizado
+5.15 osint_audit       Correlación OSINT y Certificate Transparency
+5.16 shodan_recon      Consulta Shodan InternetDB sin clave API
+5.17 my_vuls           Motor nativo de correlación de vulnerabilidades
+5.18 cve_lookup        Búsqueda de CVEs por servicio detectado
+5.19 auth_audit        Auditoría de autenticación web
+5.20 hash_audit        Auditoría de hashes y entropía (Shannon)
+5.21 post_audit        Verificación de endurecimiento local (CIS)
+5.22 scope_guard       Validación estricta de alcance CIDR
+5.23 audit_summary     Resumen ejecutivo desde memoria compartida (SHM)
+5.24 export_report     Exportación JSON de hallazgos
+5.25 export_pdf        Informe ejecutivo PDF 1.4 vectorial
+5.26 export_md         Informe técnico en Markdown
+5.27 export_sarif      Exportación SARIF 2.1.0 para CI/CD
+
+6. EJEMPLOS DE USO
+------------------
+    felmonex --tool tcp_scan_fast --args 192.168.1.1
+    felmonex --tool net_discover
+    felmonex --tool tls_audit --args https://ejemplo.com
+    felmonex --tool dns_enum --args ejemplo.com
+    felmonex --tool cve_lookup --args "Apache 2.4.49"
+    felmonex --tool scope_guard --args "192.168.1.1 data/scope.txt"
+
+7. PLAYBOOKS (AUDITORÍAS ENCADENADAS)
+-------------------------------------
+Los playbooks ejecutan secuencias de módulos y generan un PDF al final.
+
+    felmonex --playbook lan  --args 192.168.1.0/24 --pdf /tmp/lan.pdf
+    felmonex --playbook web  --args https://ejemplo.com --pdf /tmp/web.pdf
+    felmonex --playbook host --args 192.168.1.10 --pdf /tmp/host.pdf
+
+8. INTERFAZ WEB
+---------------
+    felmonex --webui
+    # Abre http://127.0.0.1:8080 en tu navegador
+
+La WebUI permite seleccionar módulos, ejecutar auditorías, ver hallazgos en
+tiempo real (SHM) y descargar reportes.
+
+9. GOBERNANZA Y SCOPE ENFORCEMENT
+---------------------------------
+Felmonex solo ejecuta acciones dentro del scope autorizado. Si el objetivo no
+está en scope.txt, la acción se deniega.
+
+Formato de scope.txt:
+
+    192.168.1.0/24
+    10.0.0.5
+    ejemplo.com
+
+Formato de governance.json (ejemplo mínimo):
+
+    {
+      "policy_id": "felmonex-gov-v2",
+      "defaults": { "require_human_approval": true },
+      "tool_policies": {
+        "tcp_scan": { "allowed": true, "risk": "low", "requires_scope_match": true },
+        "tls_audit": { "allowed": true, "risk": "medium", "requires_scope_match": true }
+      },
+      "rate_limits": { "max_actions_per_minute": 60 }
+    }
+
+================================================================================
+ENGLISH
+================================================================================
+
+1. INTRODUCTION
+---------------
+Felmonex is a deterministic network auditing engine in ISO C11, built for
+air-gapped environments with zero LLM dependencies. It combines asynchronous
+scanning, cryptographic auditing, OSINT and executive reporting.
+
+2. INSTALLATION
+---------------
+Linux (Debian/Ubuntu/Mint):
+
+    sudo dpkg -i felmonex_1.1.0_amd64.deb
+
+Integrity verification:
+
+    sha256sum -c SHA256SUMS
+
+Build from source:
+
+    cmake -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build -j$(nproc)
+    ctest --test-dir build --output-on-failure
+    sudo cmake --install build
+
+3. BASIC USAGE
+--------------
+    felmonex --help              Show full help
+    felmonex --list              List the 27 available modules
+    felmonex --webui             Start web UI on 127.0.0.1:8080
+    felmonex --webui --port 9090 Web UI on custom port
+
+4. GLOBAL COMMANDS
+------------------
+  --help, -h              Show help
+  --list                  List available modules
+  --tool <name>           Run a specific module
+  --playbook <type>       Run chained audit (lan | web | host)
+  --args <params>         Target or parameters for --tool or --playbook
+  --pdf <path>            Output path for PDF report
+  --webui                 Start local web UI
+  --port <port>           Web UI port (default 8080)
+  --gov <path.json>       Custom JSON policy
+  --scope <path.txt>      Authorized scope file
+
+5. MODULE ARSENAL (27)
+----------------------
+5.1  tcp_scan          Full TCP scan (1024 ports) with epoll
+5.2  tcp_scan_fast     Fast TCP scan (24 common ports)
+5.3  net_discover      ARP discovery + OS detection by OUI/TTL
+5.4  net_sniff         Interface telemetry (/proc/net/dev)
+5.5  web_audit         HTTP header and route audit
+5.6  waf_probe         WAF and rate-limit detection
+5.7  api_fuzz          REST and GraphQL route inspection
+5.8  tls_audit         TLS/SSL and certificate audit
+5.9  ssh_audit         SSH banner and cipher audit
+5.10 smb_audit         SMB/NetBIOS audit (445/139)
+5.11 dns_enum          DNS record enumeration (A, NS, MX, TXT)
+5.12 dns_audit         DNSSEC, CAA and AXFR audit
+5.13 mail_sec_audit    SPF, DKIM and DMARC audit
+5.14 recon_full        Automated full reconnaissance
+5.15 osint_audit       OSINT and Certificate Transparency correlation
+5.16 shodan_recon      Shodan InternetDB lookup (no API key)
+5.17 my_vuls           Native vulnerability correlation engine
+5.18 cve_lookup        CVE lookup by detected service
+5.19 auth_audit        Web authentication audit
+5.20 hash_audit        Hash and entropy audit (Shannon)
+5.21 post_audit        Local hardening verification (CIS)
+5.22 scope_guard       Strict CIDR scope validation
+5.23 audit_summary     Executive summary from shared memory (SHM)
+5.24 export_report     JSON findings export
+5.25 export_pdf        Executive PDF 1.4 vector report
+5.26 export_md         Technical Markdown report
+5.27 export_sarif      SARIF 2.1.0 export for CI/CD
+
+6. USAGE EXAMPLES
+-----------------
+    felmonex --tool tcp_scan_fast --args 192.168.1.1
+    felmonex --tool net_discover
+    felmonex --tool tls_audit --args https://example.com
+    felmonex --tool dns_enum --args example.com
+    felmonex --tool cve_lookup --args "Apache 2.4.49"
+    felmonex --tool scope_guard --args "192.168.1.1 data/scope.txt"
+
+7. PLAYBOOKS (CHAINED AUDITS)
+-----------------------------
+Playbooks run a sequence of modules and generate a PDF at the end.
+
+    felmonex --playbook lan  --args 192.168.1.0/24 --pdf /tmp/lan.pdf
+    felmonex --playbook web  --args https://example.com --pdf /tmp/web.pdf
+    felmonex --playbook host --args 192.168.1.10 --pdf /tmp/host.pdf
+
+8. WEB UI
+---------
+    felmonex --webui
+    # Open http://127.0.0.1:8080 in your browser
+
+The Web UI allows selecting modules, running audits, viewing findings in real
+time (SHM) and downloading reports.
+
+9. GOVERNANCE AND SCOPE ENFORCEMENT
+-----------------------------------
+Felmonex only executes actions within the authorized scope. If the target is
+not in scope.txt, the action is denied.
+
+scope.txt format:
+
+    192.168.1.0/24
+    10.0.0.5
+    example.com
+
+governance.json format (minimal example):
+
+    {
+      "policy_id": "felmonex-gov-v2",
+      "defaults": { "require_human_approval": true },
+      "tool_policies": {
+        "tcp_scan": { "allowed": true, "risk": "low", "requires_scope_match": true },
+        "tls_audit": { "allowed": true, "risk": "medium", "requires_scope_match": true }
+      },
+      "rate_limits": { "max_actions_per_minute": 60 }
+    }
+
+================================================================================
+FIN DEL MANUAL / END OF MANUAL
+================================================================================
