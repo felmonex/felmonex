@@ -16,3 +16,4 @@ felmonex
 build_release/
 dist/
 build_debug/
+*.backup

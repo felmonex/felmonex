@@ -56,6 +56,9 @@ static int lock_robust(shm_header_t *hdr) {
         hdr->recovered_crashes++;
         return 0;
     }
+    if (rc == ENOTRECOVERABLE) {
+        fprintf(stderr, "[FMX_SHM] FATAL: mutex no recuperable. Reinicia el shm.\n");
+    }
     return rc;
 }
 
@@ -161,7 +164,7 @@ int fmx_shm_add_report_sev(fmx_shm_handle_t *handle, const char *module_name,
     snprintf(slot + 0,   64,  "%s", module_name ? module_name : "core");
     snprintf(slot + 64,  64,  "%s", eff_tool);
     snprintf(slot + 128, 128, "%s", eff_tgt);
-    snprintf(slot + 256, 768, "%s", detail);
+    snprintf(slot + 256, SLOT_STRIDE - 256, "%s", detail);
 
     hdr->write_cursor++;
     if (hdr->finding_count < FMX_MAX_FINDINGS) hdr->finding_count++;
