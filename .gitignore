@@ -1,6 +1,15 @@
+# Binarios y compilados
 build/
 *.o
 *.a
-*.pdf
-*.sarif
-*.deb
+*.so
+felmonex
+
+# Respaldos y temporales
+*.bak
+*.swp
+*~
+.DS_Store
+
+# Logs de auditoría
+*.log
