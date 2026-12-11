@@ -157,6 +157,15 @@ static void handle_client(int cfd, const fmx_webui_cfg_t *cfg) {
         char *out_buf = calloc(16384, 1);
         int rc = -1;
         if (out_buf && cfg->registry) {
+        if (cJSON_IsString(jargs) && jargs->valuestring) {
+            const char *a = jargs->valuestring;
+            if (strstr(a, "..") || strstr(a, ";") || strstr(a, "|") || strstr(a, "&")) {
+                send_response(cfd, 400, "application/json", "{\"error\":\"Argumentos invalidos\"}");
+                if (in) cJSON_Delete(in);
+                free(out_buf);
+                return;
+            }
+        }
             rc = fmx_tools_run(cfg->registry, cfg->shm, "*",
                                jtool->valuestring,
                                (cJSON_IsString(jargs) && jargs->valuestring) ? jargs->valuestring : "",
@@ -212,6 +221,7 @@ int fmx_webui_start(const fmx_webui_cfg_t *cfg) {
         close(cfd);
     }
     if (g_listen_fd >= 0) { close(g_listen_fd); g_listen_fd = -1; }
+    if (g_listen_fd >= 0) { close(g_listen_fd); g_listen_fd = -1; }
     return 0;
 }
 
@@ -219,7 +229,5 @@ void fmx_webui_stop(void) {
     g_web_running = 0;
     if (g_listen_fd >= 0) {
         shutdown(g_listen_fd, SHUT_RDWR);
-        close(g_listen_fd);
-        g_listen_fd = -1;
     }
 }

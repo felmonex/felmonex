@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static void on_sigint(int sig) {
     (void)sig;
@@ -24,6 +25,7 @@ static void print_usage(const char *prog) {
            "  --port <puerto>        Puerto para --webui (por defecto 8080)\n"
            "  --gov <ruta.json>      Politica JSON (por defecto data/governance.json)\n"
            "  --scope <ruta.txt>     Alcance autorizado (por defecto data/scope.txt)\n"
+           "  --gov <ruta.json>      Politica JSON (por defecto data/governance.json)\n"
            "  --help                 Muestra esta ayuda\n",
            prog ? prog : "felmonex");
 }
@@ -42,23 +44,31 @@ static int run_deterministic_playbook(fmx_tool_registry_t *reg,
     const char *def_target = "127.0.0.1";
     char pdf_out[512];
 
+    const char *default_pdf = "/tmp/felmonex_playbook_lan.pdf";
     if (strcmp(pb_name, "lan") == 0) {
         steps = lan_steps;
-        snprintf(pdf_out, sizeof(pdf_out), "%s",
-                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_lan.pdf");
     } else if (strcmp(pb_name, "web") == 0) {
         steps = web_steps;
         def_target = "http://127.0.0.1:8080";
-        snprintf(pdf_out, sizeof(pdf_out), "%s",
-                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_web.pdf");
+        default_pdf = "/tmp/felmonex_playbook_web.pdf";
     } else if (strcmp(pb_name, "host") == 0) {
         steps = host_steps;
-        snprintf(pdf_out, sizeof(pdf_out), "%s",
-                 (custom_pdf && *custom_pdf) ? custom_pdf : "/tmp/felmonex_playbook_host.pdf");
+        default_pdf = "/tmp/felmonex_playbook_host.pdf";
     } else {
         fprintf(stderr, "[ERROR] Playbook desconocido '%s'. Opciones validas: lan, web, host\n", pb_name);
         return 1;
     }
+
+    if (custom_pdf && *custom_pdf) {
+        if (strlen(custom_pdf) >= sizeof(pdf_out)) {
+            fprintf(stderr, "[ERROR] La ruta del PDF es demasiado larga (max %zu caracteres).\n", sizeof(pdf_out) - 1);
+            return 1;
+        }
+        snprintf(pdf_out, sizeof(pdf_out), "%s", custom_pdf);
+    } else {
+        snprintf(pdf_out, sizeof(pdf_out), "%s", default_pdf);
+    }
+
 
     const char *eff_target = (target && *target) ? target : def_target;
     char *out_buf = calloc(32768, 1);
@@ -113,7 +123,13 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--pdf") == 0 && i + 1 < argc) {
             pdf_path = argv[++i];
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
-            web_port = (uint16_t)atoi(argv[++i]);
+            char *endptr;
+            long p_val = strtol(argv[++i], &endptr, 10);
+            if (*endptr != '\0' || p_val < 1 || p_val > 65535) {
+                fprintf(stderr, "[ERROR] Puerto invalido '%s'. Debe ser un numero entre 1 y 65535.\n", argv[i]);
+                return 1;
+            }
+            web_port = (uint16_t)p_val;
         } else if (strcmp(argv[i], "--gov") == 0 && i + 1 < argc) {
             gov_path = argv[++i];
         } else if (strcmp(argv[i], "--scope") == 0 && i + 1 < argc) {
@@ -145,8 +161,8 @@ int main(int argc, char **argv) {
 
     fmx_shm_handle_t shm;
     bool has_shm = (fmx_shm_init(&shm, true) == 0);
-    FILE *fg = fopen(gov_path, "r"); if (fg) fclose(fg); else gov_path = sys_gov;
-    FILE *fs = fopen(scope_path, "r"); if (fs) fclose(fs); else scope_path = sys_scope;
+    if (access(gov_path, R_OK) != 0) { gov_path = sys_gov; }
+    if (access(scope_path, R_OK) != 0) { scope_path = sys_scope; }
     fmx_policy_t *pol = fmx_policy_load(gov_path, scope_path);
 
     int exit_code = 0;
@@ -165,7 +181,8 @@ int main(int argc, char **argv) {
         exit_code = run_deterministic_playbook(&reg, has_shm ? &shm : NULL, pol,
                                                pb_name, tool_args, pdf_path);
     } else if (tool_name) {
-        char *out_buf = calloc(32768, 1);
+
+    char *out_buf = calloc(32768, 1);
         if (!out_buf) {
             exit_code = 1;
         } else {

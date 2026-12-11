@@ -215,6 +215,8 @@ static void pdf_escape_txt(const char *src, char *dst, size_t max_dst) {
         if (c == '(' || c == ')' || c == '\\') {
             dst[j++] = '\\';
             dst[j++] = (char)c;
+        } else if (c == '\n' || c == '\r') {
+            dst[j++] = ' ';
         } else if (c >= 32 && c <= 126) {
             dst[j++] = (char)c;
         } else if (c >= 128) {
@@ -232,7 +234,7 @@ static void pdf_rect(pdf_buf_t *b, float x, float y, float w, float h,
 
 static void pdf_text(pdf_buf_t *b, const char *font, float sz,
                      float x, float y, float r, float g, float bl, const char *txt) {
-    char esc[512];
+    char esc[2048];
     pdf_escape_txt(txt, esc, sizeof(esc));
     pdf_append(b, "BT /%s %.1f Tf %.3f %.3f %.3f rg 1 0 0 1 %.1f %.1f Tm (%s) Tj ET\n",
                font, sz, r, g, bl, x, y, esc);
@@ -271,7 +273,6 @@ static size_t extract_lan_ips(const fmx_finding_t *items, size_t cnt, char ips[]
 }
 
 static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t *st, size_t cnt) {
-    /* Banner azul marino (#0A2540) */
     pdf_rect(p1, 36.0f, 742.0f, 523.0f, 62.0f, 0.039f, 0.145f, 0.251f, true);
     pdf_rect(p1, 36.0f, 742.0f, 523.0f, 3.0f, 0.220f, 0.741f, 0.973f, true);
     pdf_text(p1, "F2", 14.0f, 50.0f, 780.0f, 1.0f, 1.0f, 1.0f,
@@ -289,12 +290,10 @@ static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t 
              user);
     pdf_text(p1, "F1", 8.0f, 50.0f, 758.0f, 0.796f, 0.835f, 0.882f, sub);
 
-    /* Calculo de Riesgo Global */
     size_t score = st->critical_count * 25 + st->high_count * 12;
     if (score > 100) score = 100;
     const char *lbl = (score >= 70) ? "CRITICO" : (score >= 30 ? "MODERADO" : "BAJO / CONTROLADO");
 
-    /* 5 Tarjetas KPI horizontales */
     pdf_rect(p1, 36.0f, 678.0f, 155.0f, 52.0f, 0.118f, 0.161f, 0.231f, true);
     pdf_text(p1, "F2", 8.0f, 44.0f, 716.0f, 0.580f, 0.639f, 0.722f, "RIESGO GLOBAL");
     char k_risk[64];
@@ -326,14 +325,12 @@ static void draw_remediation_matrix(pdf_buf_t *p1) {
     pdf_text(p1, "F2", 11.0f, 46.0f, 653.0f, 0.059f, 0.090f, 0.165f,
              "1. Matriz Ejecutiva de Remediacion Priorizada");
 
-    /* Cabecera tabla */
     pdf_rect(p1, 36.0f, 626.0f, 523.0f, 18.0f, 0.945f, 0.961f, 0.976f, true);
     pdf_text(p1, "F2", 7.5f, 42.0f,  632.0f, 0.200f, 0.255f, 0.333f, "Prioridad");
     pdf_text(p1, "F2", 7.5f, 102.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Plazo");
     pdf_text(p1, "F2", 7.5f, 168.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Categoria de Hallazgo");
     pdf_text(p1, "F2", 7.5f, 338.0f, 632.0f, 0.200f, 0.255f, 0.333f, "Accion Correctiva Recomendada");
 
-    /* P1 */
     pdf_rect(p1, 36.0f, 594.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
     pdf_text(p1, "F2", 7.5f, 42.0f,  612.0f, 0.725f, 0.110f, 0.110f, "P1 - Critica");
     pdf_text(p1, "F1", 7.2f, 102.0f, 612.0f, 0.200f, 0.255f, 0.333f, "Inmediato (24-48h)");
@@ -341,7 +338,6 @@ static void draw_remediation_matrix(pdf_buf_t *p1) {
     pdf_text(p1, "F1", 7.0f, 338.0f, 614.0f, 0.200f, 0.255f, 0.333f, "Bloquear puertos internos con firewall y");
     pdf_text(p1, "F1", 7.0f, 338.0f, 603.0f, 0.200f, 0.255f, 0.333f, "rotar secretos expuestos hacia TLS/SSH.");
 
-    /* P2 */
     pdf_rect(p1, 36.0f, 562.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
     pdf_text(p1, "F2", 7.5f, 42.0f,  580.0f, 0.761f, 0.255f, 0.047f, "P2 - Alta");
     pdf_text(p1, "F1", 7.2f, 102.0f, 580.0f, 0.200f, 0.255f, 0.333f, "Corto Plazo (7d)");
@@ -349,7 +345,6 @@ static void draw_remediation_matrix(pdf_buf_t *p1) {
     pdf_text(p1, "F1", 7.0f, 338.0f, 582.0f, 0.200f, 0.255f, 0.333f, "Renovar certificados TLS, deshabilitar");
     pdf_text(p1, "F1", 7.0f, 338.0f, 571.0f, 0.200f, 0.255f, 0.333f, "PUT/DELETE/TRACE y auditar SUID/SGID.");
 
-    /* P3 */
     pdf_rect(p1, 36.0f, 530.0f, 523.0f, 32.0f, 0.886f, 0.910f, 0.941f, false);
     pdf_text(p1, "F2", 7.5f, 42.0f,  548.0f, 0.706f, 0.325f, 0.035f, "P3 - Media");
     pdf_text(p1, "F1", 7.2f, 102.0f, 548.0f, 0.200f, 0.255f, 0.333f, "Mediano Plazo (30d)");
@@ -363,7 +358,6 @@ static void draw_lan_topology_map(pdf_buf_t *p1, const fmx_finding_t *items, siz
     pdf_text(p1, "F2", 11.0f, 46.0f, 507.0f, 0.059f, 0.090f, 0.165f,
              "2. Mapa Vectorial de Topologia LAN");
 
-    /* Lienzo oscuro (#0F172A) */
     pdf_rect(p1, 36.0f, 376.0f, 523.0f, 120.0f, 0.059f, 0.090f, 0.165f, true);
 
     char ips[4][32];
@@ -385,7 +379,6 @@ static void draw_lan_topology_map(pdf_buf_t *p1, const fmx_finding_t *items, siz
         pdf_text(p1, "F1", 6.5f, nx[i] - 28.0f, ny[i] - 8.0f, 0.580f, 0.639f, 0.722f, "Nodo Detectado");
     }
 
-    /* Nodo central FELMONEX SENSOR LAN */
     pdf_rect(p1, cx - 48.0f, cy - 18.0f, 96.0f, 36.0f, 0.008f, 0.518f, 0.780f, true);
     pdf_text(p1, "F2", 8.0f, cx - 26.0f, cy + 3.0f, 1.0f, 1.0f, 1.0f, "FELMONEX");
     pdf_text(p1, "F1", 6.8f, cx - 28.0f, cy - 8.0f, 0.878f, 0.949f, 0.996f, "SENSOR LAN");
@@ -410,7 +403,6 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
     draw_remediation_matrix(&pages[0]);
     draw_lan_topology_map(&pages[0], items, cnt);
 
-    /* Seccion 3: Evidencia Tecnica Consolidada por Modulo */
     pdf_rect(&pages[0], 36.0f, 350.0f, 4.0f, 14.0f, 0.008f, 0.518f, 0.780f, true);
     pdf_text(&pages[0], "F2", 11.0f, 46.0f, 353.0f, 0.059f, 0.090f, 0.165f,
              "3. Evidencia Tecnica Consolidada por Modulo");
@@ -421,7 +413,6 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
             cur_page++;
             y = 775.0f;
         }
-        /* Barra azul claro de cabecera de evidencia */
         pdf_rect(&pages[cur_page], 36.0f, y - 4.0f, 523.0f, 18.0f, 0.878f, 0.949f, 0.996f, true);
         pdf_rect(&pages[cur_page], 36.0f, y - 4.0f, 3.0f, 18.0f, 0.008f, 0.518f, 0.780f, true);
         char ehdr[256];
@@ -432,7 +423,6 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         pdf_text(&pages[cur_page], "F2", 8.5f, 45.0f, y + 1.0f, 0.039f, 0.145f, 0.251f, ehdr);
         y -= 18.0f;
 
-        /* Bloque oscuro con texto monoespaciado Courier */
         const char *det = items[i].detail ? items[i].detail : "";
         const char *line_start = det;
         while (*line_start) {
@@ -476,8 +466,7 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         return -1;
     }
 
-    /* Ensamblado binario PDF 1.4 con tabla xref exacta */
-    long offsets[32];
+    long offsets[128];
     int obj_id = 1;
     fprintf(f, "%%PDF-1.4\n%%\xE2\xE3\xCF\xD3\n");
 
@@ -503,6 +492,7 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
     for (size_t p = 0; p < total_pages; p++) {
         int page_obj = obj_id++;
         int cont_obj = obj_id++;
+        if (page_obj >= 128 || cont_obj >= 128) break;
         offsets[page_obj] = ftell(f);
         fprintf(f, "%d 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
                    "/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> "

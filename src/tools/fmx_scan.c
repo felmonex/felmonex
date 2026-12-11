@@ -107,9 +107,18 @@ static int run_tcp_scan_core(fmx_shm_handle_t *shm, const char *args, bool full_
         const char *p = args;
         while (*p == ' ' || *p == '\t') p++;
         size_t l = strcspn(p, " \t\r\n");
-        if (l > 0 && l < 256) memcpy(target, p, l);
+        if (l >= 256) {
+            snprintf(out_buf, out_len, "[SCAN] Error: el objetivo excede los 255 caracteres permitidos.");
+            free(target); free(ip);
+            return -1;
+        }
+        if (l > 0) {
+            memcpy(target, p, l);
+            target[l] = '\0';
+        }
     }
     if (*target == '\0') snprintf(target, 256, "127.0.0.1");
+
 
     if (!fmx_is_safe_host(target) || resolve_to_ipv4(target, ip, 64) != 0) {
         snprintf(out_buf, out_len, "[SCAN] Error: objetivo invalido o no resoluble (%s)", target);

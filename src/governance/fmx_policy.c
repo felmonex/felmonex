@@ -35,10 +35,10 @@ static void set_error(fmx_policy_t *p, const char *msg) {
 
 static fmx_risk_t risk_from_str(const char *s) {
     if (!s) return FMX_RISK_UNKNOWN;
-    if (strcmp(s, "low") == 0)      return FMX_RISK_LOW;
-    if (strcmp(s, "medium") == 0)   return FMX_RISK_MEDIUM;
-    if (strcmp(s, "high") == 0)     return FMX_RISK_HIGH;
-    if (strcmp(s, "critical") == 0) return FMX_RISK_CRITICAL;
+    if (strcmp(s, "low") == 0 || strcmp(s, "bajo") == 0)      return FMX_RISK_LOW;
+    if (strcmp(s, "medium") == 0 || strcmp(s, "medio") == 0)   return FMX_RISK_MEDIUM;
+    if (strcmp(s, "high") == 0 || strcmp(s, "alto") == 0)     return FMX_RISK_HIGH;
+    if (strcmp(s, "critical") == 0 || strcmp(s, "critico") == 0) return FMX_RISK_CRITICAL;
     return FMX_RISK_UNKNOWN;
 }
 
@@ -321,6 +321,7 @@ int fmx_policy_record_execution(fmx_policy_t *p, const fmx_action_t *act,
     cJSON_AddStringToObject(obj, "outcome", outcome ? outcome : "");
     char *line = cJSON_PrintUnformatted(obj);
     cJSON_Delete(obj);
+    if (!line) { set_error(p, "OOM al serializar audit log"); pthread_mutex_unlock(&p->lock); return -1; }
 
     FILE *f = fopen(path->valuestring, "a");
     if (!f) { free(line); set_error(p, "no se pudo abrir audit log"); pthread_mutex_unlock(&p->lock); return -1; }

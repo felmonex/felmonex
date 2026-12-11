@@ -11,11 +11,17 @@
 
 #define FMX_EPOLL_MAX_CONCURRENT 2048
 
+typedef enum {
+    SLOT_FREE = 0,
+    SLOT_IN_FLIGHT,
+    SLOT_DONE
+} slot_state_t;
+
 typedef struct {
-    int      fd;
-    int      port;
-    uint64_t deadline_ms;
-    bool     in_use;
+    int          fd;
+    int          port;
+    uint64_t     deadline_ms;
+    slot_state_t state;
 } pending_slot_t;
 
 int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
@@ -41,6 +47,7 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
     while (next < nports || inflight > 0) {
         if (fmx_watchdog_expired()) break;
 
+        // Intentar llenar la cola de concurrencia
         while (inflight < FMX_EPOLL_MAX_CONCURRENT && next < nports) {
             int port = ports[next];
             if (port < 1 || port > 65535) { next++; continue; }
@@ -56,7 +63,7 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
             } else if (errno == EINPROGRESS) {
                 size_t slot = FMX_EPOLL_MAX_CONCURRENT;
                 for (size_t s = 0; s < FMX_EPOLL_MAX_CONCURRENT; s++) {
-                    if (!pend[s].in_use) { slot = s; break; }
+                    if (pend[s].state == SLOT_FREE) { slot = s; break; }
                 }
                 if (slot == FMX_EPOLL_MAX_CONCURRENT) {
                     close(fd);
@@ -71,7 +78,7 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
                         pend[slot].fd          = fd;
                         pend[slot].port        = port;
                         pend[slot].deadline_ms = fmx_now_ms() + (uint64_t)eff_timeout;
-                        pend[slot].in_use      = true;
+                        pend[slot].state       = SLOT_IN_FLIGHT;
                         inflight++;
                     }
                 }
@@ -81,14 +88,28 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
             next++;
         }
 
+        // Calcular el wait_ms óptimo basado en el deadline más cercano
+        int wait_ms = eff_timeout;
+        uint64_t now = fmx_now_ms();
+        for (size_t s = 0; s < FMX_EPOLL_MAX_CONCURRENT; s++) {
+            if (pend[s].state == SLOT_IN_FLIGHT) {
+                if (pend[s].deadline_ms <= now) {
+                    wait_ms = 0; // Hay timeouts pendientes, no esperar
+                    break;
+                }
+                int diff = (int)(pend[s].deadline_ms - now);
+                if (diff < wait_ms) wait_ms = diff;
+            }
+        }
+
         struct epoll_event events[64];
-        int wait_ms = (eff_timeout < 100) ? eff_timeout : 100;
         int n = epoll_wait(ep, events, 64, wait_ms);
         if (n < 0 && errno != EINTR) break;
 
+        // Procesar eventos (conexiones exitosas, errores, o desconexiones)
         for (int i = 0; i < n; i++) {
             uint32_t s = events[i].data.u32;
-            if (s < FMX_EPOLL_MAX_CONCURRENT && pend[s].in_use) {
+            if (s < FMX_EPOLL_MAX_CONCURRENT && pend[s].state == SLOT_IN_FLIGHT) {
                 int fd = pend[s].fd;
                 int err = 0;
                 socklen_t elen = sizeof(err);
@@ -97,24 +118,26 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
                 }
                 (void)epoll_ctl(ep, EPOLL_CTL_DEL, fd, NULL);
                 close(fd);
-                pend[s].in_use = false;
+                pend[s].state = SLOT_FREE;
                 inflight--;
             }
         }
 
-        uint64_t now = fmx_now_ms();
+        // Limpiar timeouts (solo los que siguen IN_FLIGHT)
+        now = fmx_now_ms();
         for (size_t s = 0; s < FMX_EPOLL_MAX_CONCURRENT; s++) {
-            if (pend[s].in_use && pend[s].deadline_ms <= now) {
+            if (pend[s].state == SLOT_IN_FLIGHT && pend[s].deadline_ms <= now) {
                 (void)epoll_ctl(ep, EPOLL_CTL_DEL, pend[s].fd, NULL);
                 close(pend[s].fd);
-                pend[s].in_use = false;
+                pend[s].state = SLOT_FREE;
                 inflight--;
             }
         }
     }
 
+    // Limpieza final de seguridad
     for (size_t s = 0; s < FMX_EPOLL_MAX_CONCURRENT; s++) {
-        if (pend[s].in_use) {
+        if (pend[s].state == SLOT_IN_FLIGHT) {
             (void)epoll_ctl(ep, EPOLL_CTL_DEL, pend[s].fd, NULL);
             close(pend[s].fd);
         }

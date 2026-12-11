@@ -33,6 +33,10 @@ static void normalize_url(const char *args, char *out_url, size_t max_len) {
     const char *p = args;
     while (*p == ' ' || *p == '\t') p++;
     size_t l = strcspn(p, " \t\r\n");
+    if (l >= max_len - 8) {
+        snprintf(out_url, max_len, "http://error-url-too-long");
+        return;
+    }
     char *tmp = calloc(l + 1, 1);
     if (!tmp) return;
     memcpy(tmp, p, l);
@@ -112,6 +116,7 @@ static long curl_exec_reuse(CURL *curl, const char *url, const char *method,
                             WebBuf *hdr_out, WebBuf *body_out, long *out_size) {
     if (!curl || !url) return -1;
     curl_easy_reset(curl);
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
 
     struct curl_slist *slist = NULL;
     if (custom_hdr && *custom_hdr) {
@@ -180,6 +185,7 @@ static void inspect_tls_cert(CURL *curl, const char *url, char *out_summary, siz
         : "[OK] Cadena TLS valida y confiable";
 
     curl_easy_reset(curl);
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L);

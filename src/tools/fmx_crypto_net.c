@@ -12,6 +12,8 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <poll.h>
 
 static void parse_host_port(const char *args, const char *def_host, int def_port,
                             char *out_host, size_t max_len, int *out_port) {
@@ -79,24 +81,36 @@ int fmx_tool_tls_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
 
     if (!fmx_is_safe_host(host)) {
         snprintf(out_buf, out_len, "[TLS_AUDIT] Error: host invalido (%s)", host);
-        free(host);
         return -1;
     }
 
     int fd = connect_tcp_timeout(host, port, 4);
     if (fd < 0) {
         snprintf(out_buf, out_len, "[TLS_AUDIT] No se pudo conectar a %s:%d", host, port);
-        free(host);
         return -1;
     }
 
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx) { close(fd); free(host); return -1; }
     SSL_CTX_set_default_verify_paths(ctx);
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
 
     SSL *ssl = SSL_new(ctx);
     SSL_set_fd(ssl, fd);
     (void)SSL_set_tlsext_host_name(ssl, host);
+
+    /* Timeout anti-cuelgue para SSL_connect */
+    int flags = fcntl(fd, F_GETFL, 0);
+    (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    struct pollfd pfd = { .fd = fd, .events = POLLOUT };
+    int poll_rc = poll(&pfd, 1, 5000);
+    if (poll_rc <= 0) {
+        snprintf(out_buf, out_len, "[TLS_AUDIT] Timeout en handshake TLS hacia %s:%d", host, port);
+        SSL_free(ssl); SSL_CTX_free(ctx); close(fd); free(host);
+        return -1;
+    }
+    (void)fcntl(fd, F_SETFL, flags);
+
 
     if (SSL_connect(ssl) != 1) {
         snprintf(out_buf, out_len, "[TLS_AUDIT] Handshake TLS fallido en %s:%d", host, port);
@@ -162,11 +176,20 @@ int fmx_tool_ssh_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     int fd = connect_tcp_timeout(host, port, 3);
     if (fd < 0) {
         snprintf(out_buf, out_len, "[SSH_AUDIT] Puerto SSH %s:%d cerrado o filtrado.", host, port);
-        free(host);
         return -1;
     }
 
     char *banner = calloc(256, 1);
+
+    /* Timeout anti-retraso para recv del banner SSH */
+    struct pollfd pfd_ssh = { .fd = fd, .events = POLLIN };
+    if (poll(&pfd_ssh, 1, 1000) <= 0) {
+        close(fd);
+        snprintf(out_buf, out_len, "[SSH_AUDIT] Timeout esperando banner de %s:%d", host, port);
+        free(host);
+        return -1;
+    }
+
     if (banner) {
         ssize_t n = recv(fd, banner, 255, 0);
         if (n > 0) *(banner + strcspn(banner, "\r\n")) = '\0';
