@@ -14,7 +14,12 @@ int main(void) {
     const char *chain_file = "/tmp/fmx_test_audit_chain.jsonl";
     (void)unlink(chain_file);
 
-    assert(fmx_audit_chain_init(chain_file) == 0);
+    fmx_audit_config_t cfg = {
+        .kind = FMX_ANCHOR_STDOUT,
+        .target = "stdout",
+        .allow_legacy = 1,
+    };
+    assert(fmx_audit_chain_init_cfg(&cfg, chain_file) == 0);
     assert(fmx_audit_append(NULL, "{\"event\":\"boot\",\"ok\":true}") == 0);
     assert(fmx_audit_append(NULL, "{\"event\":\"scan\",\"target\":\"127.0.0.1\"}") == 0);
     fmx_audit_chain_close();

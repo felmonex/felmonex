@@ -86,7 +86,8 @@ src/security/fmx_license.c
 src/security/fmx_audit_chain.c
 )
 target_compile_options(fmx_security PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(fmx_security PRIVATE fmx_core OpenSSL::Crypto Threads::Threads)
+target_link_libraries(fmx_security PRIVATE fmx_core cjson OpenSSL::Crypto Threads::Threads)
+target_include_directories(fmx_security PRIVATE ${CMAKE_SOURCE_DIR}/external)
 
 add_library(fmx_governance STATIC
 src/governance/fmx_shm.c
