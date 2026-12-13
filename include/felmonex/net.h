@@ -5,6 +5,7 @@
 #include "felmonex/tools.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef struct {
     const char          *bind_addr;
@@ -13,6 +14,8 @@ typedef struct {
     fmx_shm_handle_t    *shm;
     fmx_policy_t        *policy;
 } fmx_webui_cfg_t;
+
+bool fmx_url_is_safe_target(const char *url);
 
 int  fmx_http_post_json(const char *url, const char *json_body,
                         int timeout_ms, char **out_response);

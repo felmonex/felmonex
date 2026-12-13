@@ -8,7 +8,23 @@
 #include <string.h>
 #include <ctype.h>
 
+#ifndef FMX_HARDEN_EXEC
+#define FMX_HARDEN_EXEC 1
+#endif
+
+#ifndef FMX_HARDEN_EXPORT
+#define FMX_HARDEN_EXPORT 1
+#endif
+
 #define FMX_SAFE_FREE(ptr) do { if ((ptr) != NULL) { free((void *)(ptr)); (ptr) = NULL; } } while (0)
+
+typedef struct {
+    const char *binary_path;
+    char *const *argv;
+    char *const *envp;
+    int timeout_ms;
+    size_t max_output;
+} fmx_exec_spec_t;
 
 static inline bool fmx_strlcpy(char *dst, const char *src, size_t size) {
     if (dst == NULL || src == NULL || size == 0) return false;
@@ -28,8 +44,10 @@ static inline bool fmx_is_safe_host(const char *s) {
     return true;
 }
 
+bool fmx_exec_is_allowed_binary(const char *path);
 uint64_t fmx_now_ms(void);
 const char *fmx_resolve_asset(const char *rel_path, char *buf, size_t max_len);
+int fmx_exec_capture_spec(const fmx_exec_spec_t *spec, char *out_buf, size_t max_len);
 int fmx_exec_capture(char *const *argv, char *out_buf, size_t max_len, int timeout_ms);
 int fmx_dns_query_raw(const char *rr_type, const char *qname, char *out, size_t max_len);
 int fmx_icmp_ping_ttl(const char *ip, int timeout_ms);

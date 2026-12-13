@@ -15,33 +15,33 @@ static void on_port_open(const char *ip, int port, void *ud) {
 }
 
 int main(void) {
-    if (!fmx_is_safe_host("127.0.0.1")) return 1;
-    if (fmx_is_safe_host("127.0.0.1; rm -rf /")) return 1;
-    if (fmx_now_ms() == 0) return 1;
+    if (!fmx_is_safe_host("127.0.0.1")) { fprintf(stderr, "[FAIL] fmx_is_safe_host localhost\n"); return 1; }
+    if (fmx_is_safe_host("127.0.0.1; rm -rf /")) { fprintf(stderr, "[FAIL] fmx_is_safe_host injection\n"); return 1; }
+    if (fmx_now_ms() == 0) { fprintf(stderr, "[FAIL] fmx_now_ms\n"); return 1; }
 
     char *out = calloc(1024, 1);
     if (!out) return 1;
 
-    char *c_echo = strdup("echo");
+    char *c_echo = strdup("/bin/echo");
     char *c_msg  = strdup("felmonex_ok");
     char **argv_ok = calloc(3, sizeof(char *));
     *(argv_ok + 0) = c_echo;
     *(argv_ok + 1) = c_msg;
     int rc = fmx_exec_capture(argv_ok, out, 1024, 2000);
     free(c_echo); free(c_msg); free(argv_ok);
-    if (rc <= 0 || strstr(out, "felmonex_ok") == NULL) { free(out); return 1; }
+    if (rc <= 0 || strstr(out, "felmonex_ok") == NULL) { fprintf(stderr, "[FAIL] fmx_exec_capture echo: rc=%d out=%s\n", rc, out); free(out); return 1; }
 
-    char *c_sleep = strdup("sleep");
+    char *c_sleep = strdup("/bin/sleep");
     char *c_sec   = strdup("5");
     char **argv_hang = calloc(3, sizeof(char *));
     *(argv_hang + 0) = c_sleep;
     *(argv_hang + 1) = c_sec;
     rc = fmx_exec_capture(argv_hang, out, 1024, 150);
     free(c_sleep); free(c_sec); free(argv_hang);
-    if (rc != -2) { free(out); return 1; }
+    if (rc != -2) { fprintf(stderr, "[FAIL] fmx_exec_capture timeout: rc=%d\n", rc); free(out); return 1; }
 
     int srv = socket(AF_INET, SOCK_STREAM, 0);
-    if (srv < 0) { free(out); return 1; }
+    if (srv < 0) { perror("[FAIL] socket"); free(out); return 1; }
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
@@ -63,7 +63,7 @@ int main(void) {
     close(srv);
     free(out);
 
-    if (g_found_port != port) return 1;
+    if (g_found_port != port) { fprintf(stderr, "[FAIL] fmx_epoll_scan: esperado=%d obtenido=%d\n", port, g_found_port); return 1; }
     printf("[PASS] Categoria 1 (src/core) verificada 10/10\n");
     return 0;
 }

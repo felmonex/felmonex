@@ -1,0 +1,26 @@
+=== [1/4] Verificando higiene del repositorio ===
+[OK] Repositorio limpio.
+=== [2/4] Compilando en modo Debug (ASan + UBSan + -Werror) ===
+Internal ctest changing into directory: /home/x/felmonex_migracion_mint/open_core/build_debug
+Test project /home/x/felmonex_migracion_mint/open_core/build_debug
+    Start 1: core
+1/4 Test #1: core .............................   Passed    0.18 sec
+    Start 2: security
+2/4 Test #2: security .........................   Passed    0.02 sec
+    Start 3: governance
+3/4 Test #3: governance .......................   Passed    0.01 sec
+    Start 4: tools
+4/4 Test #4: tools ............................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.23 sec
+[OK] Sanitizadores y pruebas aprobadas sin fugas.
+=== [3/4] Compilando binario final Release endurecido ===
+=== [4/4] Verificando mitigaciones binarias ELF ===
+[OK] RELRO activo
+[OK] Full RELRO (BIND_NOW) activo
+[OK] NX (No-Execute Stack) activo
+[OK] PIE (ASLR completo) activo
+[OK] Stack Canary activo
+=== AUDITORIA GRADO MILITAR COMPLETADA ===
