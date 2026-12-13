@@ -3,11 +3,48 @@
 #include "felmonex/governance.h"
 #include "cJSON.h"
 #include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+/* H-002: abre un path de export de forma segura.
+ * - Rechaza rutas absolutas y "..".
+ * - Fuerza residencia en ~/.felmonex/reports/ (creado con 0700).
+ * - O_NOFOLLOW, fstat verifica que es regular.
+ * Devuelve 0 en exito, -1 en rechazo. */
+static int fmx_report_open_safe(const char *user_path, FILE **out) {
+    if (!out) return -1;
+    *out = NULL;
+    if (!user_path || !*user_path) return -1;
+    if (user_path[0] == '/') return -1;
+    if (strstr(user_path, "..") != NULL) return -1;
+
+    const char *home = getenv("HOME");
+    if (!home || !*home) return -1;
+    char base[PATH_MAX];
+    if (snprintf(base, sizeof(base), "%s/.felmonex/reports", home) >= (int)sizeof(base)) return -1;
+    (void)mkdir(base, 0700);
+
+    char full[PATH_MAX];
+    if (snprintf(full, sizeof(full), "%s/%s", base, user_path) >= (int)sizeof(full)) return -1;
+
+    int fd = open(full, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) { close(fd); return -1; }
+
+    *out = fdopen(fd, "w");
+    if (!*out) { close(fd); return -1; }
+    return 0;
+}
+
 
 int fmx_tool_scope_guard(fmx_shm_handle_t *shm, const char *args, char *out_buf, size_t out_len) {
     (void)shm;
@@ -99,8 +136,8 @@ int fmx_tool_export_report(fmx_shm_handle_t *shm, const char *args, char *out_bu
     }
 
     char *json_txt = cJSON_Print(root);
-    FILE *f = fopen(path, "w");
-    if (!f) {
+    FILE *f = NULL;
+    if (fmx_report_open_safe(path, &f) != 0) {
         free(json_txt);
         cJSON_Delete(root);
         if (items) { fmx_shm_free_findings(items, cnt); free(items); }
@@ -121,8 +158,8 @@ int fmx_tool_export_md(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     fmx_finding_t *items = calloc(128, sizeof(fmx_finding_t));
     size_t cnt = (shm && shm->ctx && items) ? fmx_shm_query_findings(shm, NULL, FMX_RISK_INFO, items, 128) : 0;
 
-    FILE *f = fopen(path, "w");
-    if (!f) {
+    FILE *f = NULL;
+    if (fmx_report_open_safe(path, &f) != 0) {
         if (items) { fmx_shm_free_findings(items, cnt); free(items); }
         snprintf(out_buf, out_len, "[EXPORT_MD] Error al abrir: %s", path);
         return -1;
@@ -165,8 +202,8 @@ int fmx_tool_export_sarif(fmx_shm_handle_t *shm, const char *args, char *out_buf
     }
     cJSON_AddItemToArray(runs, run);
     char *txt = cJSON_Print(root);
-    FILE *f = fopen(path, "w");
-    if (!f) {
+    FILE *f = NULL;
+    if (fmx_report_open_safe(path, &f) != 0) {
         free(txt); cJSON_Delete(root);
         if (items) { fmx_shm_free_findings(items, cnt); free(items); }
         return -1;
@@ -458,11 +495,11 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
         pdf_text(&pages[p], "F1", 7.0f, 36.0f, 28.0f, 0.392f, 0.455f, 0.545f, footer);
     }
 
-    FILE *f = fopen(path, "wb");
-    if (!f) {
+    FILE *f = NULL;
+    if (fmx_report_open_safe(path, &f) != 0) {
         for (size_t p = 0; p < total_pages; p++) free(pages[p].data);
         if (items) { fmx_shm_free_findings(items, cnt); free(items); }
-        snprintf(out_buf, out_len, "[EXPORT_PDF] Error al crear archivo: %s", path);
+        snprintf(out_buf, out_len, "[EXPORT_PDF] Ruta rechazada (absoluta, .., o symlink): %s", path);
         return -1;
     }
 
