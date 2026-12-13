@@ -30,21 +30,60 @@ static void on_open_port(const char *ip, int port, void *ud) {
     }
 }
 
-static int resolve_to_ipv4(const char *host, char *out_ip, size_t max_len) {
-    if (!host || !*host || !out_ip || max_len < 16) return -1;
-    struct in_addr a;
-    if (inet_pton(AF_INET, host, &a) == 1) {
-        snprintf(out_ip, max_len, "%s", host);
+/* H-004: resuelve el target a TODAS sus IPs, valida cada una contra
+ * data/scope.txt, y devuelve la primera IP válida.
+ * - Si alguna IP resuelta queda fuera de scope, rechaza el target
+ *   completo (cierra el TOCTOU de DNS rebinding).
+ * - El escaneo posterior usa la IP devuelta, NUNCA re-resuelve.
+ * Devuelve 0 en éxito, -1 en rechazo o error de resolución. */
+static int fmx_resolve_and_validate(const char *target, char *out_ip, size_t max_len) {
+    if (!target || !*target || !out_ip || max_len < 16) return -1;
+
+    /* IP literal: validar directamente, sin getaddrinfo. */
+    struct in_addr lit;
+    if (inet_pton(AF_INET, target, &lit) == 1) {
+        char ip_str[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &lit, ip_str, sizeof(ip_str));
+        char scope_path[512];
+        if (!fmx_resolve_asset("data/scope.txt", scope_path, sizeof(scope_path))) return -1;
+        if (!fmx_scope_contains(scope_path, ip_str)) return -1;
+        snprintf(out_ip, max_len, "%s", ip_str);
         return 0;
     }
+
+    /* Hostname: resolver todas las IPv4 y validar cada una. */
     struct addrinfo hints, *res = NULL;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, NULL, &hints, &res) != 0 || !res) return -1;
-    const struct sockaddr_in *sin = (const struct sockaddr_in *)res->ai_addr;
-    inet_ntop(AF_INET, &sin->sin_addr, out_ip, (socklen_t)max_len);
+    if (getaddrinfo(target, NULL, &hints, &res) != 0 || !res) return -1;
+
+    char scope_path[512];
+    if (!fmx_resolve_asset("data/scope.txt", scope_path, sizeof(scope_path))) {
+        freeaddrinfo(res);
+        return -1;
+    }
+
+    char first_ip[INET_ADDRSTRLEN] = {0};
+    for (struct addrinfo *p = res; p; p = p->ai_next) {
+        char ip_str[INET_ADDRSTRLEN];
+        const struct sockaddr_in *sin = (const struct sockaddr_in *)p->ai_addr;
+        if (!inet_ntop(AF_INET, &sin->sin_addr, ip_str, sizeof(ip_str))) {
+            freeaddrinfo(res);
+            return -1;
+        }
+        if (!fmx_scope_contains(scope_path, ip_str)) {
+            /* Cualquier IP fuera de scope → rechazo total. */
+            freeaddrinfo(res);
+            return -1;
+        }
+        if (first_ip[0] == '\0') {
+            memcpy(first_ip, ip_str, sizeof(first_ip));
+        }
+    }
     freeaddrinfo(res);
+    if (first_ip[0] == '\0') return -1;
+    snprintf(out_ip, max_len, "%s", first_ip);
     return 0;
 }
 
@@ -120,7 +159,7 @@ static int run_tcp_scan_core(fmx_shm_handle_t *shm, const char *args, bool full_
     if (*target == '\0') snprintf(target, 256, "127.0.0.1");
 
 
-    if (!fmx_is_safe_host(target) || resolve_to_ipv4(target, ip, 64) != 0) {
+    if (!fmx_is_safe_host(target) || fmx_resolve_and_validate(target, ip, 64) != 0) {
         snprintf(out_buf, out_len, "[SCAN] Error: objetivo invalido o no resoluble (%s)", target);
         free(target); free(ip);
         return -1;
