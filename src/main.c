@@ -7,6 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static void on_sigint(int sig) {
@@ -141,7 +144,33 @@ int main(int argc, char **argv) {
         }
     }
 
-    (void)fmx_security_harden_process();
+    if (web_mode && (getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")) && !getenv("FMX_NO_BROWSER")) {
+        int rpipe[2];
+        if (pipe2(rpipe, O_CLOEXEC) == 0) {
+            pid_t p1 = fork();
+            if (p1 == 0) {
+                close(rpipe[1]);
+                pid_t p2 = fork();
+                if (p2 == 0) {
+                    char ok = 0; ssize_t rn = read(rpipe[0], &ok, 1); close(rpipe[0]);
+                    if (rn == 1 && ok == '1') {
+                        int dn = open("/dev/null", O_RDWR);
+                        if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); if (dn > 2) close(dn); }
+                        char u[128]; snprintf(u, sizeof(u), "http://127.0.0.1:%u/", web_port);
+                        execl("/usr/bin/firefox", "firefox", "--new-tab", u, (char *)NULL);
+                        execl("/usr/bin/xdg-open", "xdg-open", u, (char *)NULL);
+                    }
+                    _exit(0);
+                }
+                close(rpipe[0]); _exit(0);
+            } else if (p1 > 0) {
+                close(rpipe[0]); (void)waitpid(p1, NULL, 0);
+                char fdbuf[16]; snprintf(fdbuf, sizeof(fdbuf), "%d", rpipe[1]);
+                setenv("FMX_READY_FD", fdbuf, 1);
+            } else { close(rpipe[0]); close(rpipe[1]); }
+        }
+    }
+    if (fmx_security_harden_process() != 0) { fprintf(stderr, "[FATAL] Fallo al aplicar seccomp/hardening del proceso.\n"); return 1; }
 
     fmx_tool_registry_t reg;
     if (fmx_tools_init(&reg) != 0) {
@@ -164,6 +193,11 @@ int main(int argc, char **argv) {
     if (access(gov_path, R_OK) != 0) { gov_path = sys_gov; }
     if (access(scope_path, R_OK) != 0) { scope_path = sys_scope; }
     fmx_policy_t *pol = fmx_policy_load(gov_path, scope_path);
+    if (!pol) { fprintf(stderr, "[FATAL] No se pudo cargar politica de gobernanza (%s). Modo fail-closed.\n", gov_path); if (has_shm) fmx_shm_destroy(&shm); fmx_tools_free(&reg); return 1; }
+    const char *home = getenv("HOME"); char ac_path[512] = "/tmp/felmonex_audit.jsonl", an_path[256] = "/tmp/felmonex_anchor.jsonl";
+    if (home && *home) { char fdir[256]; snprintf(fdir, sizeof(fdir), "%s/.felmonex", home); (void)mkdir(fdir, 0700); snprintf(ac_path, sizeof(ac_path), "%s/.felmonex/audit_trail.log", home); snprintf(an_path, sizeof(an_path), "%s/.felmonex/audit_anchor.log", home); }
+    fmx_audit_config_t acfg = { .kind = FMX_ANCHOR_FILE, .allow_legacy = 1 }; snprintf(acfg.target, sizeof(acfg.target), "%s", an_path);
+    (void)fmx_audit_chain_init_cfg(&acfg, ac_path);
 
     int exit_code = 0;
     if (web_mode) {
@@ -196,6 +230,7 @@ int main(int argc, char **argv) {
         print_usage(argv[0]);
     }
 
+    fmx_audit_chain_close();
     if (pol) fmx_policy_free(pol);
     if (has_shm) fmx_shm_destroy(&shm);
     fmx_tools_free(&reg);

@@ -81,23 +81,23 @@ int fmx_tool_tls_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
 
     if (!fmx_is_safe_host(host)) {
         snprintf(out_buf, out_len, "[TLS_AUDIT] Error: host invalido (%s)", host);
-        return -1;
+        free(host); return -1;
     }
 
     int fd = connect_tcp_timeout(host, port, 4);
     if (fd < 0) {
         snprintf(out_buf, out_len, "[TLS_AUDIT] No se pudo conectar a %s:%d", host, port);
-        return -1;
+        free(host); return -1;
     }
 
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx) { close(fd); free(host); return -1; }
     SSL_CTX_set_default_verify_paths(ctx);
-    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, NULL);
 
     SSL *ssl = SSL_new(ctx);
     SSL_set_fd(ssl, fd);
-    (void)SSL_set_tlsext_host_name(ssl, host);
+    (void)SSL_set_tlsext_host_name(ssl, host); (void)SSL_set1_host(ssl, host);
 
     /* Timeout anti-cuelgue para SSL_connect */
     int flags = fcntl(fd, F_GETFL, 0);
@@ -176,7 +176,7 @@ int fmx_tool_ssh_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     int fd = connect_tcp_timeout(host, port, 3);
     if (fd < 0) {
         snprintf(out_buf, out_len, "[SSH_AUDIT] Puerto SSH %s:%d cerrado o filtrado.", host, port);
-        return -1;
+        free(host); return -1;
     }
 
     char *banner = calloc(256, 1);
@@ -186,7 +186,7 @@ int fmx_tool_ssh_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     if (poll(&pfd_ssh, 1, 1000) <= 0) {
         close(fd);
         snprintf(out_buf, out_len, "[SSH_AUDIT] Timeout esperando banner de %s:%d", host, port);
-        free(host);
+        free(banner); free(host);
         return -1;
     }
 
@@ -318,8 +318,9 @@ int fmx_tool_mail_sec_audit(fmx_shm_handle_t *shm, const char *args, char *out_b
     parse_host_port(args, "example.com", 53, dom, 256, &dummy);
     snprintf(dmarc_dom, 300, "_dmarc.%s", dom);
 
-    (void)fmx_dns_query_raw("TXT", dom, txt_root, 1024);
-    (void)fmx_dns_query_raw("TXT", dmarc_dom, txt_dmarc, 1024);
+    int r_spf = fmx_dns_query_raw("TXT", dom, txt_root, 1024);
+    int r_dmc = fmx_dns_query_raw("TXT", dmarc_dom, txt_dmarc, 1024);
+    if (r_spf < 0 || r_dmc < 0) { snprintf(out_buf, out_len, "[MAIL_SEC_AUDIT] Error de red consultando DNS para %s", dom); free(dom); free(dmarc_dom); free(txt_root); free(txt_dmarc); return -1; }
 
     bool has_spf   = (strstr(txt_root, "v=spf1") != NULL);
     bool has_dmarc = (strstr(txt_dmarc, "v=DMARC1") != NULL);

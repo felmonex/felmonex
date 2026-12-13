@@ -182,7 +182,7 @@ static void inspect_tls_cert(CURL *curl, const char *url, char *out_summary, siz
     long strict_code = curl_exec_reuse(curl, url, "HEAD", NULL, 1, NULL, NULL, NULL);
     const char *trust_status = (strict_code == -2)
         ? "[ALTO] Certificado autofirmado, caducado o no confiable"
-        : "[OK] Cadena TLS valida y confiable";
+        : (strict_code < 0 ? "[WARN] Error de red o timeout verificando TLS" : "[OK] Cadena TLS valida y confiable");
 
     curl_easy_reset(curl);
     curl_easy_setopt(curl, CURLOPT_NOBODY, 0L);
@@ -223,7 +223,7 @@ static void inspect_tls_cert(CURL *curl, const char *url, char *out_summary, siz
 
 static void extract_header_val(const char *headers, const char *key, char *out, size_t max_len) {
     *out = '\0';
-    const char *p = strstr(headers, key);
+    const char *p = strcasestr(headers, key);
     if (!p) return;
     p += strlen(key);
     while (*p == ' ' || *p == ':') p++;
@@ -425,10 +425,10 @@ int fmx_tool_web_audit(fmx_shm_handle_t *shm, const char *args, char *out_buf, s
     if (hcopy) {
         char *tok = strtok(hcopy, "|");
         while (tok && pos + 140 < out_len) {
-            int ok = (strstr(hdr.data, tok) != NULL);
+            int ok = (strcasestr(hdr.data, tok) != NULL);
             const char *note = ok ? "[OK] Presente" : "[MEDIO] Ausente";
             if (ok && strcmp(tok, "Content-Security-Policy") == 0 &&
-                (strstr(hdr.data, "unsafe-inline") || strstr(hdr.data, "unsafe-eval"))) {
+                (strcasestr(hdr.data, "unsafe-inline") || strcasestr(hdr.data, "unsafe-eval"))) {
                 note = "[MEDIO] Presente con unsafe-inline/eval";
             }
             pos += (size_t)snprintf(out_buf + pos, out_len - pos, "  - %-26s : %s\n", tok, note);
@@ -621,6 +621,9 @@ int fmx_tool_api_fuzz(fmx_shm_handle_t *shm, const char *args, char *out_buf, si
         "/swagger.json", "/v2/api-docs", "/graphql", "/api/v1/health", "/.env"
     };
 
+    snprintf(ep_url, 640, "%s/fmx_nonexistent_404_probe_99182", base);
+    long nf_code = perform_http_probe(ep_url, NULL, hdrs, 4096, body, 4096);
+    size_t nf_len = strlen(body);
     size_t pos = (size_t)snprintf(out_buf, out_len, "=== ENUMERACION DE ENDPOINTS API Y RUTAS CRITICAS (%s) ===\n", base);
     int exposed = 0;
 
@@ -628,6 +631,7 @@ int fmx_tool_api_fuzz(fmx_shm_handle_t *shm, const char *args, char *out_buf, si
         const char *p = *(paths + i);
         snprintf(ep_url, 640, "%s%s", base, p);
         long code = perform_http_probe(ep_url, NULL, hdrs, 4096, body, 4096);
+        if (code == 200 && nf_code == 200 && strlen(body) == nf_len) continue;
         if (code == 200 || code == 401 || code == 403) {
             exposed++;
             fmx_risk_t sev = (strcmp(p, "/.env") == 0 && code == 200) ? FMX_RISK_CRITICAL :

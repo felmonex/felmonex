@@ -40,6 +40,7 @@ static bool extract_url_host(const char *url, char *host_out, size_t host_cap) {
     size_t slen = (size_t)(sep - url);
     if (!((slen == 4 && strncasecmp(url, "http", 4) == 0) || (slen == 5 && strncasecmp(url, "https", 5) == 0))) return false;
     const char *p = sep + 3;
+    size_t auth_end = strcspn(p, "/?#"); if (memchr(p, '@', auth_end) != NULL) return false;
     if (*p == '\0' || *p == '/' || *p == '?' || *p == '#') return false;
     size_t i = 0;
     if (*p == '[') {

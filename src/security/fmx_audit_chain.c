@@ -296,38 +296,41 @@ int fmx_audit_verify_chain_ex(const char *path, int allow_legacy,
             cJSON_Delete(obj); status = -5; break;
         }
 
-        /* Reconstruir prefijo exacto: {"seq":N,"prev":"H","payload":P */
-        char *prefix = NULL;
-        size_t plen = 0;
-        FILE *pm = open_memstream(&prefix, &plen);
-        if (!pm) { cJSON_Delete(obj); status = -ENOMEM; break; }
-        fprintf(pm, "{\"seq\":%llu,\"prev\":\"%s\",\"payload\":",
-                (unsigned long long)expected_seq, expected_prev);
-        char *pay_str = cJSON_PrintUnformatted(jpay);
-        if (!pay_str) {
-            fclose(pm); free(prefix); cJSON_Delete(obj);
-            status = -ENOMEM; break;
+        /* Extraer el prefijo original byte a byte del propio registro.
+         * cJSON NO preserva el orden de claves, así que reconstruir el
+         * prefijo con cJSON_PrintUnformatted produce un hash distinto.
+         * Se usa strstr(",\"hash\":\"") como en el código original. */
+        if (strlen(jhash->valuestring) != 64) { cJSON_Delete(obj); status = -3; break; }
+        char *hash_tag = NULL;
+        for (char *p = line; (p = strstr(p, ",\"hash\":\"")) != NULL; p++) {
+            hash_tag = p;
         }
-        fputs(pay_str, pm);
-        fclose(pm);
-        cJSON_free(pay_str);
+        if (!hash_tag) { cJSON_Delete(obj); status = -2; break; }
+        *hash_tag = '\0';   /* trunca line: ahora es el prefijo exacto */
+        size_t plen = strlen(line);
 
         char sha_calc[65], hmac_calc[65];
-        if (sha256_hex(prefix, plen, sha_calc) != 0
-            || strcmp(sha_calc, jhash->valuestring) != 0) {
-            free(prefix); cJSON_Delete(obj); status = -3; break;
+        if (sha256_hex(line, plen, sha_calc) != 0
+            || CRYPTO_memcmp(sha_calc, jhash->valuestring, 64) != 0) {
+            *hash_tag = ',';
+            cJSON_Delete(obj); status = -3; break;
         }
         if (cJSON_IsString(jhmac)) {
-            if (!g_key_ready) {
-                free(prefix); cJSON_Delete(obj); status = -6; break;
+            if (!g_key_ready && !allow_legacy) {
+                *hash_tag = ',';
+                cJSON_Delete(obj); status = -6; break;
             }
-            if (hmac_sha256_hex(prefix, plen, g_key, sizeof(g_key), hmac_calc) != 0
+            if (g_key_ready)
+            if (strlen(jhmac->valuestring) != 64
+                || hmac_sha256_hex(line, plen, g_key, sizeof(g_key), hmac_calc) != 0
                 || CRYPTO_memcmp(hmac_calc, jhmac->valuestring, 64) != 0) {
-                free(prefix); cJSON_Delete(obj); status = -3; break;
+                *hash_tag = ',';
+                cJSON_Delete(obj); status = -3; break;
             }
         }
-        free(prefix);
+        *hash_tag = ',';
         memcpy(expected_prev, sha_calc, 65);
+
         expected_seq++;
         cJSON_Delete(obj);
     }

@@ -73,11 +73,12 @@ int fmx_shm_init(fmx_shm_handle_t *handle, bool create) {
     snprintf(name, 64, "/felmonex_shm_%u", (unsigned int)geteuid());
     handle->shm_name = name;
 
-    int flags = create ? (O_CREAT | O_RDWR) : O_RDWR;
-    handle->fd = shm_open(name, flags, 0600);
+    bool did_create = create;
+    handle->fd = create ? shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600) : shm_open(name, O_RDWR, 0600);
+    if (handle->fd < 0 && create && errno == EEXIST) { did_create = false; handle->is_owner = false; handle->fd = shm_open(name, O_RDWR, 0600); }
     if (handle->fd < 0) { free(name); handle->shm_name = NULL; return -1; }
 
-    if (create) {
+    if (did_create) {
         if (ftruncate(handle->fd, (off_t)TOTAL_SHM_SIZE) < 0) {
             close(handle->fd); shm_unlink(name); free(name); return -1;
         }
@@ -98,7 +99,7 @@ int fmx_shm_init(fmx_shm_handle_t *handle, bool create) {
     handle->ctx = map;
     shm_header_t *hdr = (shm_header_t *)map;
 
-    if (create) {
+    if (did_create) {
         memset(map, 0, TOTAL_SHM_SIZE);
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);

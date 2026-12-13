@@ -71,6 +71,7 @@ bool fmx_scope_contains(const char *scope_file, const char *target) {
     if (strncmp(p, "https://", 8) == 0) p += 8;
     else if (strncmp(p, "http://", 7) == 0) p += 7;
 
+    size_t auth_end = strcspn(p, "/\r\n"); if (memchr(p, '@', auth_end) != NULL) return false;
     size_t len = strcspn(p, "/: \r\n\t");
     if (len == 0 || len > 253) return false;
 

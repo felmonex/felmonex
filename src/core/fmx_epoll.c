@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -42,13 +43,15 @@ int fmx_epoll_scan(const char *ip, const int *ports, size_t nports,
     if (!pend) { close(ep); return -4; }
 
     int eff_timeout = (timeout_ms > 0) ? timeout_ms : 250;
+    size_t max_conc = FMX_EPOLL_MAX_CONCURRENT;
+    struct rlimit rl; if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur > 32 && (size_t)(rl.rlim_cur / 2) < max_conc) max_conc = (size_t)(rl.rlim_cur / 2);
     size_t next = 0, inflight = 0;
 
     while (next < nports || inflight > 0) {
         if (fmx_watchdog_expired()) break;
 
         // Intentar llenar la cola de concurrencia
-        while (inflight < FMX_EPOLL_MAX_CONCURRENT && next < nports) {
+        while (inflight < max_conc && next < nports) {
             int port = ports[next];
             if (port < 1 || port > 65535) { next++; continue; }
 

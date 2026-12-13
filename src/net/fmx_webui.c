@@ -83,11 +83,11 @@ static bool header_has_csrf(const char *req) {
     char val[72] = {0}; size_t i = 0;
     while (*c && *c != '\r' && *c != '\n' && i + 1 < sizeof(val)) val[i++] = *c++;
     val[i] = '\0';
-    return strcmp(val, "1") == 0 || ct_equals(val, g_session_token);
+    return ct_equals(val, g_session_token);
 }
 
 static const char *INDEX_HTML =
-"<!doctype html><html lang='es'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FELMONEX C11</title><style>body{font-family:system-ui,sans-serif;background:#0b111e;color:#e2e8f0;margin:0;padding:20px}h1{color:#38bdf8;margin:0 0 8px}p{color:#94a3b8;margin:0 0 18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}.card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:16px}label{display:block;font-size:13px;color:#94a3b8;margin:8px 0 4px}input,select,button{width:100%;padding:10px;border-radius:6px;border:1px solid #374151;background:#0f172a;color:#f8fafc;box-sizing:border-box}button{background:#0284c7;border:0;font-weight:600;cursor:pointer;margin-top:12px}button:hover{background:#0369a1}pre{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:12px;overflow:auto;max-height:420px;font-size:12px;white-space:pre-wrap}.badge{display:inline-block;background:#0f172a;border:1px solid #334155;padding:3px 8px;border-radius:999px;font-size:12px;margin-right:6px}</style></head><body><h1>FELMONEX Engine (C11) v" FELMONEX_VERSION_STR "</h1><p>Consola local determinista &bull; 27 modulos nativos &bull; Memoria compartida POSIX &bull; v" FELMONEX_VERSION_STR "</p><div class='grid'><div class='card'><h3>Ejecutar Modulo</h3><label>Token de Sesion (X-FMX-Token)</label><input id='tok' type='password' placeholder='Token de sesion'><label>Modulo / Herramienta</label><select id='tool'></select><label>Objetivo o Argumentos</label><input id='args' placeholder='Ej: 127.0.0.1 o https://ejemplo.com'><button onclick='runTool()'>Ejecutar</button><h3 style='margin-top:18px'>Estado SHM</h3><div id='stats'>Cargando...</div><button style='background:#334155' onclick='loadFindings()'>Actualizar Hallazgos</button></div><div class='card'><h3>Salida del Modulo</h3><pre id='out'>Listo.</pre><h3>Hallazgos en SHM</h3><pre id='findings'>Sin hallazgos registrados.</pre></div></div><script>function hdrs(){const t=document.getElementById('tok').value||'';return {'Content-Type':'application/json','X-FMX-Token':t,'X-FMX-CSRF':'1'};}async function init(){const r=await fetch('/api/tools',{headers:hdrs()});if(!r.ok)return;const d=await r.json();const s=document.getElementById('tool');s.innerHTML='';(d.tools||[]).forEach(t=>{const o=document.createElement('option');o.value=t.name;o.textContent=t.name+' - '+t.description;s.appendChild(o);});loadFindings();}async function runTool(){const out=document.getElementById('out');out.textContent='Ejecutando...';const tool=document.getElementById('tool').value;const args=document.getElementById('args').value;const r=await fetch('/api/run',{method:'POST',headers:hdrs(),body:JSON.stringify({tool,args})});const d=await r.json();out.textContent=d.output||JSON.stringify(d,null,2);loadFindings();}async function loadFindings(){const r=await fetch('/api/findings',{headers:hdrs()});if(!r.ok)return;const d=await r.json();document.getElementById('stats').innerHTML='<span class=\"badge\">Eventos: '+d.stats.total_events+'</span><span class=\"badge\">Unicos: '+d.stats.unique_findings+'</span><span class=\"badge\">Criticos: '+d.stats.critical+'</span><span class=\"badge\">Altos: '+d.stats.high+'</span>';const lines=(d.findings||[]).map(f=>'['+f.severity+' ] ('+f.tool+' ) '+f.target+' -> '+f.detail+' (x'+f.hit_count+' )');document.getElementById('findings').textContent=lines.length?lines.join('\\n'):'Sin hallazgos registrados.';}init();</script></body></html>";
+"<!doctype html><html lang='es'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FELMONEX C11</title><style>body{font-family:system-ui,sans-serif;background:#0b111e;color:#e2e8f0;margin:0;padding:20px}h1{color:#38bdf8;margin:0 0 8px}p{color:#94a3b8;margin:0 0 18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}.card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:16px}label{display:block;font-size:13px;color:#94a3b8;margin:8px 0 4px}input,select,button{width:100%;padding:10px;border-radius:6px;border:1px solid #374151;background:#0f172a;color:#f8fafc;box-sizing:border-box}button{background:#0284c7;border:0;font-weight:600;cursor:pointer;margin-top:12px}button:hover{background:#0369a1}pre{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:12px;overflow:auto;max-height:420px;font-size:12px;white-space:pre-wrap}.badge{display:inline-block;background:#0f172a;border:1px solid #334155;padding:3px 8px;border-radius:999px;font-size:12px;margin-right:6px}</style></head><body><h1>FELMONEX Engine (C11) v" FELMONEX_VERSION_STR "</h1><p>Consola local determinista &bull; 27 modulos nativos &bull; Memoria compartida POSIX &bull; v" FELMONEX_VERSION_STR "</p><div class='grid'><div class='card'><h3>Ejecutar Modulo</h3><label>Token de Sesion (X-FMX-Token)</label><input id='tok' type='password' placeholder='Token de sesion'><label>Modulo / Herramienta</label><select id='tool'></select><label>Objetivo o Argumentos</label><input id='args' placeholder='Ej: 127.0.0.1 o https://ejemplo.com'><button onclick='runTool()'>Ejecutar</button><h3 style='margin-top:18px'>Estado SHM</h3><div id='stats'>Cargando...</div><button style='background:#334155' onclick='loadFindings()'>Actualizar Hallazgos</button></div><div class='card'><h3>Salida del Modulo</h3><pre id='out'>Listo.</pre><h3>Hallazgos en SHM</h3><pre id='findings'>Sin hallazgos registrados.</pre></div></div><script>function hdrs(){const t=document.getElementById('tok').value||'';return {'Content-Type':'application/json','X-FMX-Token':t,'X-FMX-CSRF':t};}async function init(){const r=await fetch('/api/tools',{headers:hdrs()});if(!r.ok)return;const d=await r.json();const s=document.getElementById('tool');s.innerHTML='';(d.tools||[]).forEach(t=>{const o=document.createElement('option');o.value=t.name;o.textContent=t.name+' - '+t.description;s.appendChild(o);});loadFindings();}async function runTool(){const out=document.getElementById('out');out.textContent='Ejecutando...';const tool=document.getElementById('tool').value;const args=document.getElementById('args').value;const r=await fetch('/api/run',{method:'POST',headers:hdrs(),body:JSON.stringify({tool,args})});const d=await r.json();out.textContent=d.output||JSON.stringify(d,null,2);loadFindings();}async function loadFindings(){const r=await fetch('/api/findings',{headers:hdrs()});if(!r.ok)return;const d=await r.json();document.getElementById('stats').innerHTML='<span class=\"badge\">Eventos: '+d.stats.total_events+'</span><span class=\"badge\">Unicos: '+d.stats.unique_findings+'</span><span class=\"badge\">Criticos: '+d.stats.critical+'</span><span class=\"badge\">Altos: '+d.stats.high+'</span>';const lines=(d.findings||[]).map(f=>'['+f.severity+' ] ('+f.tool+' ) '+f.target+' -> '+f.detail+' (x'+f.hit_count+' )');document.getElementById('findings').textContent=lines.length?lines.join('\\n'):'Sin hallazgos registrados.';}init();</script></body></html>";
 
 static void send_response(int fd, int status, const char *ctype, const char *body) {
     const char *st_text = (status == 200) ? "OK" : (status == 400) ? "Bad Request" : (status == 401) ? "Unauthorized" : (status == 403) ? "Forbidden" : "Not Found";
@@ -99,10 +99,20 @@ static void send_response(int fd, int status, const char *ctype, const char *bod
 }
 
 static void handle_client(int cfd, const fmx_webui_cfg_t *cfg) {
-    char req[8192];
-    ssize_t n = read(cfd, req, sizeof(req) - 1);
-    if (n <= 0) return;
-    req[n] = '\0';
+    struct timeval tv = { .tv_sec = 5, .tv_usec = 0 }; (void)setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    char req[8192]; size_t tot = 0;
+    while (tot + 1 < sizeof(req)) {
+        ssize_t n = read(cfd, req + tot, sizeof(req) - 1 - tot);
+        if (n <= 0) break;
+        tot += (size_t)n; req[tot] = '\0';
+        char *hdr_end = strstr(req, "\r\n\r\n");
+        if (hdr_end) {
+            const char *cl = strcasestr(req, "\r\nContent-Length:");
+            size_t need = cl ? (size_t)strtoull(cl + 17, NULL, 10) : 0;
+            if (tot >= (size_t)(hdr_end + 4 - req) + need) break;
+        }
+    }
+    if (tot == 0) return;
     if (strncmp(req, "GET / ", 6) == 0 || strncmp(req, "GET /index.html ", 16) == 0) { send_response(cfd, 200, "text/html", INDEX_HTML); return; }
     bool is_api_get = (strncmp(req, "GET /api/tools ", 15) == 0) || (strncmp(req, "GET /api/findings ", 18) == 0);
     bool is_api_post = (strncmp(req, "POST /api/run ", 14) == 0);
@@ -158,13 +168,14 @@ int fmx_webui_start(const fmx_webui_cfg_t *cfg) {
     init_webui_token();
     uint16_t port = cfg->port ? cfg->port : 8080;
     const char *bind_ip = (cfg->bind_addr && *cfg->bind_addr) ? cfg->bind_addr : "127.0.0.1";
-    g_listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    g_listen_fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (g_listen_fd < 0) return -1;
     int opt = 1; (void)setsockopt(g_listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
     struct sockaddr_in addr; memset(&addr, 0, sizeof(addr)); addr.sin_family = AF_INET; addr.sin_port = htons(port);
     if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) { close(g_listen_fd); g_listen_fd = -1; return -1; }
     if (bind(g_listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(g_listen_fd, 32) != 0) { close(g_listen_fd); g_listen_fd = -1; return -1; }
     g_web_running = 1;
+    const char *sfd_env = getenv("FMX_READY_FD"); if (sfd_env && *sfd_env) { int rfd = atoi(sfd_env); if (rfd > 2) { if (write(rfd, "1", 1) < 0) {} close(rfd); } unsetenv("FMX_READY_FD"); }
     printf("[FELMONEX] WebUI activa en http://%s:%u | Token: %s (Ctrl+C para salir)\n", bind_ip, port, g_session_token);
     fflush(stdout);
     while (g_web_running) { int cfd = accept(g_listen_fd, NULL, NULL); if (cfd < 0) { if (errno == EINTR) continue; break; } handle_client(cfd, cfg); close(cfd); }

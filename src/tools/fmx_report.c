@@ -19,21 +19,40 @@
  * - Fuerza residencia en ~/.felmonex/reports/ (creado con 0700).
  * - O_NOFOLLOW, fstat verifica que es regular.
  * Devuelve 0 en exito, -1 en rechazo. */
+static bool is_forbidden_sys_path(const char *p) {
+    static const char *const blocked[] = {
+        "/etc", "/usr", "/bin", "/sbin", "/lib", "/var",
+        "/boot", "/dev", "/proc", "/sys", "/root", "/run"
+    };
+    for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
+        size_t bl = strlen(blocked[i]);
+        if (strncmp(p, blocked[i], bl) == 0 && (p[bl] == '/' || p[bl] == '\0')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static int fmx_report_open_safe(const char *user_path, FILE **out) {
     if (!out) return -1;
     *out = NULL;
     if (!user_path || !*user_path) return -1;
-    if (user_path[0] == '/') return -1;
     if (strstr(user_path, "..") != NULL) return -1;
 
-    const char *home = getenv("HOME");
-    if (!home || !*home) return -1;
-    char base[PATH_MAX];
-    if (snprintf(base, sizeof(base), "%s/.felmonex/reports", home) >= (int)sizeof(base)) return -1;
-    (void)mkdir(base, 0700);
-
     char full[PATH_MAX];
-    if (snprintf(full, sizeof(full), "%s/%s", base, user_path) >= (int)sizeof(full)) return -1;
+    if (user_path[0] == '/') {
+        if (is_forbidden_sys_path(user_path)) return -1;
+        if (snprintf(full, sizeof(full), "%s", user_path) >= (int)sizeof(full)) return -1;
+    } else {
+        const char *home = getenv("HOME");
+        if (!home || !*home) return -1;
+        char dir1[PATH_MAX], base[PATH_MAX];
+        if (snprintf(dir1, sizeof(dir1), "%s/.felmonex", home) >= (int)sizeof(dir1)) return -1;
+        if (snprintf(base, sizeof(base), "%s/.felmonex/reports", home) >= (int)sizeof(base)) return -1;
+        (void)mkdir(dir1, 0700);
+        (void)mkdir(base, 0700);
+        if (snprintf(full, sizeof(full), "%s/%s", base, user_path) >= (int)sizeof(full)) return -1;
+    }
 
     int fd = open(full, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
@@ -309,7 +328,7 @@ static size_t extract_lan_ips(const fmx_finding_t *items, size_t cnt, char ips[]
     return found;
 }
 
-static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t *st, size_t cnt) {
+static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t *st, size_t cnt, size_t med_cnt) {
     pdf_rect(p1, 36.0f, 742.0f, 523.0f, 62.0f, 0.039f, 0.145f, 0.251f, true);
     pdf_rect(p1, 36.0f, 742.0f, 523.0f, 3.0f, 0.220f, 0.741f, 0.973f, true);
     pdf_text(p1, "F2", 14.0f, 50.0f, 780.0f, 1.0f, 1.0f, 1.0f,
@@ -349,7 +368,8 @@ static void draw_executive_header_and_kpis(pdf_buf_t *p1, const fmx_shm_stats_t 
 
     pdf_rect(p1, 380.0f, 678.0f, 84.0f, 52.0f, 0.706f, 0.325f, 0.035f, true);
     pdf_text(p1, "F2", 8.0f, 393.0f, 716.0f, 1.0f, 1.0f, 1.0f, "MEDIOS");
-    pdf_text(p1, "F2", 14.0f, 414.0f, 692.0f, 1.0f, 1.0f, 1.0f, "0");
+    char k_med[32]; snprintf(k_med, sizeof(k_med), "%zu", med_cnt);
+    pdf_text(p1, "F2", 14.0f, 414.0f, 692.0f, 1.0f, 1.0f, 1.0f, k_med);
 
     pdf_rect(p1, 471.0f, 678.0f, 88.0f, 52.0f, 0.114f, 0.306f, 0.847f, true);
     pdf_text(p1, "F2", 8.0f, 482.0f, 716.0f, 1.0f, 1.0f, 1.0f, "EVIDENCIAS");
@@ -436,7 +456,11 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
     memset(pages, 0, sizeof(pages));
     size_t cur_page = 0;
 
-    draw_executive_header_and_kpis(&pages[0], &st, cnt);
+    size_t med_cnt = 0;
+    for (size_t i = 0; i < cnt; i++) {
+        if (items[i].severity == FMX_RISK_MEDIUM) med_cnt++;
+    }
+    draw_executive_header_and_kpis(&pages[0], &st, cnt, med_cnt);
     draw_remediation_matrix(&pages[0]);
     draw_lan_topology_map(&pages[0], items, cnt);
 
@@ -446,7 +470,8 @@ int fmx_tool_export_pdf(fmx_shm_handle_t *shm, const char *args, char *out_buf, 
 
     float y = 330.0f;
     for (size_t i = 0; i < cnt; i++) {
-        if (y < 95.0f && cur_page + 1 < 8) {
+        if (y < 95.0f) {
+            if (cur_page + 1 >= 8) break;
             cur_page++;
             y = 775.0f;
         }

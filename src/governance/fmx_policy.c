@@ -1,5 +1,6 @@
 #include "felmonex/governance.h"
 #include "felmonex/core.h"
+#include "felmonex/security.h"
 #include "cJSON.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,6 +237,7 @@ fmx_policy_result_t fmx_policy_evaluate(fmx_policy_t *p, const fmx_action_t *act
     fmx_risk_t policy_risk = risk_from_str(cJSON_IsString(risk_j) ? risk_j->valuestring : NULL);
     fmx_risk_t decl = (act->declared_risk >= FMX_RISK_LOW && act->declared_risk <= FMX_RISK_CRITICAL)
                       ? act->declared_risk : FMX_RISK_LOW;
+    if (policy_risk == FMX_RISK_UNKNOWN) policy_risk = FMX_RISK_HIGH;
     r.effective_risk = (decl > policy_risk) ? decl : policy_risk;
 
     cJSON *sm = cJSON_GetObjectItemCaseSensitive(tp, "requires_scope_match");
@@ -308,7 +310,7 @@ int fmx_policy_record_execution(fmx_policy_t *p, const fmx_action_t *act,
     pthread_mutex_lock(&p->lock);
     cJSON *audit = cJSON_GetObjectItemCaseSensitive(p->gov, "audit");
     cJSON *path = audit ? cJSON_GetObjectItemCaseSensitive(audit, "log_path") : NULL;
-    if (!cJSON_IsString(path)) { pthread_mutex_unlock(&p->lock); return 0; }
+    if (!cJSON_IsString(path)) { cJSON *obj = cJSON_CreateObject(); cJSON_AddNumberToObject(obj, "ts", (double)time(NULL)); cJSON_AddStringToObject(obj, "tool", act->tool_name ? act->tool_name : ""); cJSON_AddStringToObject(obj, "target", act->target ? act->target : ""); cJSON_AddBoolToObject(obj, "executed", executed); char *ln = cJSON_PrintUnformatted(obj); cJSON_Delete(obj); if (ln) { (void)fmx_audit_append(NULL, ln); free(ln); } pthread_mutex_unlock(&p->lock); return 0; }
 
     cJSON *obj = cJSON_CreateObject();
     cJSON_AddNumberToObject(obj, "ts", (double)time(NULL));
@@ -325,7 +327,7 @@ int fmx_policy_record_execution(fmx_policy_t *p, const fmx_action_t *act,
 
     FILE *f = fopen(path->valuestring, "a");
     if (!f) { free(line); set_error(p, "no se pudo abrir audit log"); pthread_mutex_unlock(&p->lock); return -1; }
-    if (line) { fprintf(f, "%s\n", line); free(line); }
+    if (line) { (void)fmx_audit_append(NULL, line); fprintf(f, "%s\n", line); free(line); }
     fclose(f);
     pthread_mutex_unlock(&p->lock);
     return 0;

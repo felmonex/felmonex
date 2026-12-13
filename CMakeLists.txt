@@ -95,7 +95,7 @@ src/governance/fmx_scope.c
 src/governance/fmx_policy.c
 )
 target_compile_options(fmx_governance PRIVATE ${FMX_STRICT_FLAGS})
-target_link_libraries(fmx_governance PRIVATE fmx_core cjson Threads::Threads rt)
+target_link_libraries(fmx_governance PRIVATE fmx_core fmx_security cjson Threads::Threads rt)
 
 add_library(fmx_tools STATIC
 src/tools/fmx_tools_registry.c

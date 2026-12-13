@@ -135,6 +135,7 @@ pid_t pid = fork();
 if (pid < 0) { close(*pfd); close(*(pfd + 1)); return -1; }
 
 if (pid == 0) {
+    (void)setpgid(0, 0);
     int dn_in = open("/dev/null", O_RDONLY);
     if (dn_in >= 0) { (void)dup2(dn_in, STDIN_FILENO); close(dn_in); }
     int dn_err = open("/dev/null", O_WRONLY);
@@ -181,7 +182,8 @@ while (tot + 1 < cap) {
 close(*pfd);
 
 int st = 0;
-if (timed_out) { (void)kill(pid, SIGKILL); (void)waitpid(pid, &st, 0); return -2; }
+if (timed_out) { (void)kill(-pid, SIGKILL); (void)waitpid(pid, &st, 0); return -2; }
+    if (tot + 1 >= cap) { (void)kill(-pid, SIGKILL); }
 (void)waitpid(pid, &st, 0);
 return (tot > 2147483647U) ? 2147483647 : (int)tot;
 }
