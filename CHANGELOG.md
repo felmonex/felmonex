@@ -1,40 +1,15 @@
-# Changelog
+# Changelog / Historial de Cambios
 
-Todos los cambios notables en Felmonex se documentan aquí.
-El formato se basa en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
+## - 2026-12-13
 
-## [1.1.0] - 2026-12-10
+### Español
+* **Seguridad y Gobernanza:** Ejecución *fail-closed* obligatoria (`governance.json` y `seccomp-bpf`), cadena forense `SHA-256` / `HMAC-SHA256` integrada, bloqueo de credenciales embebidas (`@`) en URL, prevención de redirecciones SSRF, validación de nombre de host X.509 (`SSL_set1_host`) y consola WebUI endurecida con apertura automática segura.
+* **Estabilidad y Calidad:** Corrección de fugas de memoria en rutas de error, apertura atómica (`O_EXCL`) en memoria compartida POSIX, concurrencia `epoll` ajustada a `RLIMIT_NOFILE`, soporte HTTP/2 *case-insensitive*, filtrado *Soft-404* en `api_fuzz` e informes PDF 1.4 completos. 4/4 pruebas unitarias verificadas con ASan y UBSan.
 
-### Fortalecimiento de la Arquitectura (Hardening)
-Esta versión consolida el motor determinista con un enfoque en la robustez del
-procesamiento de red y la solidez de la cadena de auditoría.
+### English
+* **Security & Governance:** Mandatory fail-closed execution (`governance.json` and `seccomp-bpf`), integrated `SHA-256` / `HMAC-SHA256` forensic audit chain, rejection of embedded URL credentials (`@`), SSRF redirect prevention, X.509 hostname verification (`SSL_set1_host`), and hardened local WebUI with safe auto-launch.
+* **Stability & Quality:** Fixed memory leaks in error paths, atomic POSIX shared memory initialization (`O_EXCL`), dynamic `epoll` scaling to `RLIMIT_NOFILE`, case-insensitive HTTP/2 header parsing, Soft-404 filtering in `api_fuzz`, and complete PDF 1.4 reporting. 4/4 unit test suites verified with ASan and UBSan.
 
-- **Gestión de memoria y concurrencia**: Optimización del motor `epoll` con una
-  máquina de estados determinista para el manejo de descriptores concurrentes.
-- **Validación de entrada estricta**: Nuevo parser de parámetros con validación
-  de rangos y sanitización de URLs y objetivos.
-- **Hardening del servidor WebUI**: Validación de origen en el endpoint de
-  ejecución y ciclo de vida seguro del socket de escucha.
-- **Integridad en reportes**: Generación de PDF con sanitización de caracteres
-  y límites estrictos en la tabla de objetos, garantizando la integridad
-  binaria del documento.
-- **Criptografía robusta**: Verificación estricta de cadena TLS y manejo de
-  timeouts a nivel de handshake y lectura de banners para no bloquear el motor.
-- **Gobernanza de políticas**: Serialización segura de logs de auditoría y
-  enriquecimiento del parser de riesgos (soporte multiidioma).
-- **Herramientas de build**: Pipeline reproducible con versión dinámica,
-  extracción automática de versión desde CMake y empaquetado `.deb` firmado.
-
-### Mantenimiento
-- `.gitignore` ampliado para excluir binarios, respaldos y logs de build.
-- Timestamps de archivos fuente unificados para builds reproducibles.
-- Eliminados archivos de respaldo (`.bak`) del repositorio.
-- La versión en la WebUI se inyecta dinámicamente desde `CMakeLists.txt`.
-
-### Calidad
-- 4/4 suites de tests unitarios pasando (`core`, `security`, `governance`, `tools`).
-- Verificación de mitigaciones ELF (RELRO, BIND_NOW, NX, PIE, Stack Canary).
-- Binario auditado con sanitizadores ASan y UBSan (sin fugas ni UB).
-
-## [1.0.0] - 2025-12-06
-- Versión inicial del motor determinista en ISO C11.
+## - 2025-12-06
+* **ES:** Lanzamiento inicial del motor determinista en ISO C11.
+* **EN:** Initial release of the deterministic ISO C11 engine.
