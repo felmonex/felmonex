@@ -32,7 +32,7 @@ felmonex is a standalone network auditing and security assessment tool written i
 
 ### Local AI & Swarm (`src/ai/`)
 - **Neural Scoring (`fmx_neural.c`, `fmx_skills.c`):** Implements a small recurrent GRU cell (with Swish activation) and a `16 -> 24 -> 6` Hebbian matrix stored in shared memory. Together with exponential moving average (EMA) skill tracking, this prioritizes which tools to run next without needing cloud APIs.
-- **Agent & Swarm (`fmx_agent.c`, `fmx_swarm.c`):** `fmx_agent` runs a Reason-Act-Observe loop (either offline using local heuristics or connected to an OpenAI-compatible endpoint via `FMX_LLM_URL`). `fmx_swarm` splits work across 4 concurrent worker threads (`recon`, `web`, `crypto`, `vuln`) writing deduplicated findings to shared memory.
+- **Deterministic Orchestration & Shared Memory (`fmx_tools_registry.c`, `fmx_shm.c`):** Executes deterministic playbooks (`lan`, `web`, `host`) and 27 native C11 modules under strict fail-closed policy enforcement (`fmx_policy.c`), writing FNV-1a deduplicated findings into POSIX shared memory (`PTHREAD_MUTEX_ROBUST`) with HMAC-SHA256 tamper-evident audit logging.
 
 ### Offline Data & Reporting (`src/tools/`, `data/`)
 - **Airgapped Lookups:** `cve_lookup` queries `data/cve_db.json` locally before falling back to external APIs, and `net_discover` resolves MAC addresses against `data/mac_prefixes/oui.csv`.
