@@ -52,6 +52,19 @@ felmonex --webui
 
 Para evaluaciones corporativas, licenciamiento Enterprise o integración OEM: **`enterprise@felmonex.org`**
 
+#### ¿Qué es Felmonex Enterprise?
+Es la plataforma corporativa multiplataforma de auditoría continua, cumplimiento normativo y validación de seguridad en ISO C11 diseñada para empresas, consultoras de ciberseguridad, integradores OEM y operadores de infraestructura crítica.
+
+#### ¿En qué es superior a la edición Open Core?
+* **Ejecución Nativa en Windows x64 y Linux:** Binario nativo PE32+ firmado con Authenticode SHA-256 y plugins dinámicos (`.dll`/`.so`) sin requerir WSL ni máquinas virtuales.
+* **Inteligencia Determinista y Cumplimiento:** Motor Experto con mapeo automático a **MITRE ATT&CK** e **ISO/IEC 27001**, Planificador Matemático **VOI** (*Value of Information*) y detección de nodos nuevos (*Drift Scan*).
+* **Seguridad de Grado Defensa:** **SBOM Criptográfico CycloneDX 1.5** en tiempo real (`sbom_audit`), modo volátil en RAM bloqueada (`--ephemeral-ram` con `mlock`/`VirtualLock` y borrado `OPENSSL_cleanse`) y negociación activa SMBv1/Signing y evasión WAF.
+* **SDK Embebible (`libfelmonex`) y Marca Blanca:** ABI C estable lista para integrar en C#, Go, Rust o Python, consola WebUI con Marca Blanca PDF y licenciamiento *air-gapped* Ed25519.
+
+#### ¿Por qué contratar Felmonex Enterprise?
+* **Soberanía y Privacidad Absoluta:** Cero nube, cero telemetría y 100 % operativo en redes aisladas (*air-gapped*).
+* **Licenciamiento Comercial Limpio y Soporte SLA:** Elimina las restricciones *copyleft* de AGPLv3 para integraciones OEM/MSSP e incluye soporte directo de ingeniería.
+
 ---
 
 ## English
@@ -99,3 +112,16 @@ felmonex --webui
 | **Licensing & Support** | Open-source under `AGPLv3` | Clean commercial license (no copyleft), OEM/MSSP embedding & SLA support |
 
 For enterprise evaluations, commercial licensing, or OEM inquiries: **`enterprise@felmonex.org`**
+
+#### What is Felmonex Enterprise?
+It is the cross-platform corporate suite for continuous security auditing, regulatory compliance, and active validation built in pure ISO C11 for enterprises, security consultancies, OEM integrators, and critical infrastructure operators.
+
+#### How is it superior to Open Core?
+* **Native Windows x64 & Linux Execution:** Authenticode-signed PE32+ binaries and dynamic plugins (`.dll`/`.so`) with zero WSL or VM overhead.
+* **Deterministic Compliance Intelligence:** Expert Engine with automated **MITRE ATT&CK** and **ISO/IEC 27001** mapping, Mathematical **VOI** (*Value of Information*) Planner, and network baseline drift detection.
+* **Defense-Grade Security:** Real-time **CycloneDX 1.5 Cryptographic SBOM** (`sbom_audit`), locked volatile RAM mode (`--ephemeral-ram` with `mlock`/`VirtualLock` and `OPENSSL_cleanse`), active SMBv1/Signing checks, and WAF evasion probes.
+* **Embeddable SDK (`libfelmonex`) & White-Label:** Stable C ABI ready for C#, Go, Rust, or Python integration, White-Label PDF WebUI console, and offline Ed25519 licensing.
+
+#### Why choose Felmonex Enterprise?
+* **Complete Data Sovereignty:** Zero cloud, zero telemetry, and 100% operational in air-gapped environments.
+* **Clean Commercial Licensing & SLA Support:** Removes AGPLv3 copyleft restrictions for OEM/MSSP embedding with direct engineering SLA support.
