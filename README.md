@@ -39,6 +39,19 @@ felmonex --playbook host
 felmonex --webui
 ```
 
+### Ediciones: Open Core vs. Enterprise
+
+| Capacidad | Open Core (`AGPLv3`) | Felmonex Enterprise (`Comercial / OEM`) |
+| :--- | :--- | :--- |
+| **Plataformas soportadas** | Linux (`x86_64` / `aarch64`) | **Windows x64 (PE32+ firmado Authenticode)** y Linux |
+| **Motor de auditoría ISO C11** | 27 módulos base y playbooks CLI | **Motor Experto Determinista** con mapeo **MITRE ATT&CK / ISO 27001** |
+| **Planificación y Deriva** | Ejecución secuencial de playbooks | **Planificador Matemático VOI** y detección de nodos nuevos (*Drift Scan*) |
+| **Auditoría profunda y Plugins** | Escaneo estándar de puertos, web y TLS | **Negociación SMBv1/Signing**, evasión WAF, SDK y plugins dinámicos (`.dll`/`.so`) |
+| **Consola WebUI y Reportes** | Consola local y PDF 1.4 / SARIF | **Consola Enterprise con Marca Blanca PDF** y licenciamiento offline Ed25519 |
+| **Licencia y Soporte** | Código abierto bajo `AGPLv3` | Licencia comercial limpia (sin *copyleft*), integración OEM/MSSP y soporte SLA |
+
+Para evaluaciones corporativas, licenciamiento Enterprise o integración OEM: **`enterprise@felmonex.org`**
+
 ---
 
 ## English
@@ -73,3 +86,16 @@ felmonex --list
 felmonex --playbook host
 felmonex --webui
 ```
+
+### Editions: Open Core vs. Enterprise
+
+| Capability | Open Core (`AGPLv3`) | Felmonex Enterprise (`Commercial / OEM`) |
+| :--- | :--- | :--- |
+| **Supported Platforms** | Linux (`x86_64` / `aarch64`) | **Native Windows x64 (Authenticode-signed PE32+)** & Linux |
+| **ISO C11 Auditing Engine** | 27 core modules & CLI playbooks | **Deterministic Expert Engine** with **MITRE ATT&CK / ISO 27001** mapping |
+| **Planning & Drift Detection** | Sequential playbook execution | **Mathematical VOI Planner** & baseline network drift detection |
+| **Deep Protocol & Plugins** | Standard port, web, and TLS checks | **Active SMBv1/Signing probe**, WAF evasion vectors, SDK & `.dll`/`.so` plugins |
+| **WebUI & Deliverables** | Local console & PDF 1.4 / SARIF | **Enterprise Console with White-Label PDF** & offline Ed25519 licensing |
+| **Licensing & Support** | Open-source under `AGPLv3` | Clean commercial license (no copyleft), OEM/MSSP embedding & SLA support |
+
+For enterprise evaluations, commercial licensing, or OEM inquiries: **`enterprise@felmonex.org`**
